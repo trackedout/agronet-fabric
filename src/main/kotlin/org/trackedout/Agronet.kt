@@ -46,6 +46,7 @@ import org.trackedout.cards.CardPlans
 import org.trackedout.commands.CardInteractionCommand
 import org.trackedout.commands.DoCardCommand
 import org.trackedout.commands.LogEventCommand
+import org.trackedout.commands.RewriteBlocksCommand
 import org.trackedout.commands.SnapshotCommand
 import org.trackedout.data.LeagueRegistry
 import org.trackedout.fs.enforceEditGamerules
@@ -257,6 +258,11 @@ object Agronet : ModInitializer {
                 )
             }
             dispatcher.register(root)
+        }
+
+        val rewriteBlocksCommand = RewriteBlocksCommand(serverName, eventsApi)
+        CommandRegistrationCallback.EVENT.register { dispatcher, _, _ ->
+            dispatcher.register(rewriteBlocksCommand.node())
         }
 
         val itemInteractionCommand = CardInteractionCommand(inventoryApi, eventsApi, serverName)
