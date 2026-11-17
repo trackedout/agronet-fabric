@@ -158,4 +158,5 @@ publishing {
 test {
     useJUnitPlatform()
     systemProperty 'brilliance.functions', file(project.property('brilliance_functions')).absolutePath
+    systemProperty 'brilliance.command_blocks', file(project.property('brilliance_command_blocks')).absolutePath
 }
