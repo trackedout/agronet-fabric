@@ -41,7 +41,10 @@ import org.trackedout.client.apis.LeaguesApi
 import org.trackedout.client.apis.ScoreApi
 import org.trackedout.client.apis.TasksApi
 import org.trackedout.client.models.Event
+import org.trackedout.cards.CardFamily
+import org.trackedout.cards.CardPlans
 import org.trackedout.commands.CardInteractionCommand
+import org.trackedout.commands.DoCardCommand
 import org.trackedout.commands.LogEventCommand
 import org.trackedout.commands.SnapshotCommand
 import org.trackedout.data.LeagueRegistry
@@ -238,6 +241,22 @@ object Agronet : ModInitializer {
                         )
                 )
             }
+        }
+
+        val doCardCommand = DoCardCommand(cardInteractionCommand)
+        CommandRegistrationCallback.EVENT.register { dispatcher, _, _ ->
+            val root = literal(CardPlans.COMMAND_LITERAL)
+                .requires { it.hasPermissionLevel(2) } // Command Blocks have permission level of 2
+            CardFamily.entries.forEach { family ->
+                root.then(
+                    literal(family.dir).then(
+                        argument("card", StringArgumentType.word())
+                            .suggests { _, builder -> doCardCommand.slugSuggestions(family, builder) }
+                            .executes { context -> doCardCommand.run(context, family) }
+                    )
+                )
+            }
+            dispatcher.register(root)
         }
 
         val itemInteractionCommand = CardInteractionCommand(inventoryApi, eventsApi, serverName)
