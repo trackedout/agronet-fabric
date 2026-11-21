@@ -32,6 +32,7 @@ data class PartiesPostRequest (
     @Json(name = "leader")
     val leader: kotlin.String,
 
+    /* League the party plays */
     @Json(name = "slug")
     val slug: kotlin.String
 

@@ -495,7 +495,7 @@ class PartiesApi(basePath: kotlin.String = defaultBasePath, client: OkHttpClient
 
     /**
      * Create a party
-     * Create a new party for a minigame.
+     * Create a new party for a league that supports parties.
      * @param partiesPostRequest 
      * @return Party
      * @throws IllegalStateException If the request is not correctly configured
@@ -526,7 +526,7 @@ class PartiesApi(basePath: kotlin.String = defaultBasePath, client: OkHttpClient
 
     /**
      * Create a party
-     * Create a new party for a minigame.
+     * Create a new party for a league that supports parties.
      * @param partiesPostRequest 
      * @return ApiResponse<Party?>
      * @throws IllegalStateException If the request is not correctly configured

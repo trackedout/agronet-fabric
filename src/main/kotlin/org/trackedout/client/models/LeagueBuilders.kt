@@ -20,13 +20,14 @@ import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
 
 /**
- * 
+ * Deprecated, moved to the world. Read only when the league has no world
  *
  * @param players 
  * @param idleTimeoutMinutes 
  * @param snapshotSource 
  */
 
+@Deprecated(message = "This schema is deprecated.")
 
 data class LeagueBuilders (
 

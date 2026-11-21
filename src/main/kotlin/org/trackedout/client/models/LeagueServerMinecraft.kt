@@ -23,13 +23,17 @@ import com.squareup.moshi.JsonClass
  * 
  *
  * @param version 
+ * @param protocol 
  */
 
 
 data class LeagueServerMinecraft (
 
     @Json(name = "version")
-    val version: kotlin.String? = null
+    val version: kotlin.String? = null,
+
+    @Json(name = "protocol")
+    val protocol: kotlin.Int? = null
 
 )
 

@@ -40,11 +40,12 @@ import com.squareup.moshi.JsonClass
  * @param display 
  * @param members 
  * @param joinPolicy 
+ * @param world The slug of the world the league plays
  * @param builders 
  * @param items 
  * @param trades 
  * @param deck 
- * @param server 
+ * @param server Deprecated, moved to the world. Read only when the league has no world
  * @param party 
  * @param phases 
  * @param phaseTransition 
@@ -80,7 +81,12 @@ data class League (
     @Json(name = "joinPolicy")
     val joinPolicy: kotlin.String? = null,
 
+    /* The slug of the world the league plays */
+    @Json(name = "world")
+    val world: kotlin.String? = null,
+
     @Json(name = "builders")
+    @Deprecated(message = "This property is deprecated.")
     val builders: LeagueBuilders? = null,
 
     @Json(name = "items")
@@ -92,7 +98,9 @@ data class League (
     @Json(name = "deck")
     val deck: LeagueDeck? = null,
 
+    /* Deprecated, moved to the world. Read only when the league has no world */
     @Json(name = "server")
+    @Deprecated(message = "This property is deprecated.")
     val server: LeagueServer? = null,
 
     @Json(name = "party")

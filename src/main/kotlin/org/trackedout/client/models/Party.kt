@@ -40,6 +40,7 @@ data class Party (
     @Json(name = "leader")
     val leader: kotlin.String? = null,
 
+    /* League the party plays */
     @Json(name = "slug")
     val slug: kotlin.String? = null,
 

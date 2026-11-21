@@ -39,6 +39,7 @@ data class Score (
     @Json(name = "player")
     val player: kotlin.String? = null,
 
+    /* League namespace the score belongs to */
     @Json(name = "slug")
     val slug: kotlin.String? = null,
 

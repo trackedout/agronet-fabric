@@ -23,11 +23,12 @@ import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
 
 /**
- * 
+ * The server provisioning spec container entrypoints read. Returned by the league and world server-spec endpoints, where dungeonType is the world slug and worldSource and worldZip come from the world storage. On a League this block is deprecated, the world holds it 
  *
  * @param dungeonType 
  * @param claimFilters 
  * @param worldSource 
+ * @param worldZip 
  * @param minecraft 
  * @param datapacks 
  * @param mods 
@@ -45,6 +46,9 @@ data class LeagueServer (
 
     @Json(name = "worldSource")
     val worldSource: LeagueServer.WorldSource? = null,
+
+    @Json(name = "worldZip")
+    val worldZip: kotlin.String? = null,
 
     @Json(name = "minecraft")
     val minecraft: LeagueServerMinecraft? = null,
