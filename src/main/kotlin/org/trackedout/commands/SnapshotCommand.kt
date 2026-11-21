@@ -11,21 +11,21 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * `/create-snapshot` — captures the current sandbox world into the per-league restic repo.
+ * `/create-snapshot` — captures the current sandbox world into the per-world restic repo.
  *
  * Only valid on sandbox servers (slots s400–s409). Performs a native, race-safe
  * save on the server thread (waiting for any in-flight save to finish, then a
  * flushing [saveAll] plus player data) before shelling out to `restic backup`,
  * so the on-disk world is consistent when it is read.
  *
- * The world lives on EFS at /efs/<slug>/world (symlinked from /server/world).
- * We back it up by cd-ing into /efs/<slug> and backing up the relative path
+ * The world lives on EFS at /efs/<worldSlug>/world (symlinked from /server/world).
+ * We back it up by cd-ing into /efs/<worldSlug> and backing up the relative path
  * "world", which matches how the entrypoint restores
- * (`restic restore latest --target /efs/<slug>`).
+ * (`restic restore latest --target /efs/<worldSlug>`).
  */
 class SnapshotCommand(
     private val serverName: String,
-    private val leagueSlug: String,
+    private val worldSlug: String,
 ) : PlayerCommand {
 
     private val snapshotInProgress = AtomicBoolean(false)
@@ -85,9 +85,9 @@ class SnapshotCommand(
 
                 // 3. Back up the now-consistent world via restic (RESTIC_REPOSITORY /
                 //    RESTIC_PASSWORD / AWS role creds are inherited from the entrypoint).
-                val leagueDir = "/efs/$leagueSlug"
+                val worldDir = "/efs/$worldSlug"
                 val process = ProcessBuilder("restic", "backup", "--tag", "snapshot", "world")
-                    .directory(File(leagueDir))
+                    .directory(File(worldDir))
                     .redirectErrorStream(true)
                     .start()
 
@@ -112,13 +112,13 @@ class SnapshotCommand(
                     throw IllegalStateException("restic backup failed (exit ${process.exitValue()}):\n$output")
                 }
 
-                logger.info("Snapshot created for league $leagueSlug:\n$output")
+                logger.info("Snapshot created for world $worldSlug:\n$output")
                 source.sendFeedback(
-                    { Text.literal("Snapshot saved for $leagueSlug").formatted(Formatting.GREEN) },
+                    { Text.literal("Snapshot saved for $worldSlug").formatted(Formatting.GREEN) },
                     true,
                 )
             } catch (e: Exception) {
-                logger.error("Failed to create snapshot for league $leagueSlug", e)
+                logger.error("Failed to create snapshot for world $worldSlug", e)
                 source.sendFeedback(
                     { Text.literal("Snapshot failed: ${e.message}").formatted(Formatting.RED) },
                     false,

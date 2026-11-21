@@ -30,6 +30,8 @@ import net.minecraft.util.Identifier
 import okhttp3.OkHttpClient
 import org.slf4j.LoggerFactory
 import org.trackedout.RunContext.dungeonType
+import org.trackedout.RunContext.worldSlug
+import org.trackedout.RunContext.worldSnapshot
 import org.trackedout.RunContext.serverName
 import org.trackedout.actions.AddDeckToPlayerInventoryAction
 import org.trackedout.actions.RemoveDeckFromPlayerInventoryAction
@@ -88,6 +90,8 @@ object Agronet : ModInitializer {
 
         val dungaAPIPath = getEnvOrDefault("DUNGA_API", "http://localhost:3000/v1")
         dungeonType = getEnvOrDefault("DUNGEON_TYPE", "default")
+        worldSlug = getEnvOrDefault("WORLD_SLUG", "").ifEmpty { null }
+        worldSnapshot = getEnvOrDefault("WORLD_SNAPSHOT", "").ifEmpty { null }
 
         val modernResourcePackUrl by lazy {
             getEnvOrDefault(
@@ -104,6 +108,7 @@ object Agronet : ModInitializer {
 
         logger.info("Agronet server name: $serverName (run ID: ${runContext.runId})")
         logger.info("Dunga-dunga API path: $dungaAPIPath")
+        logWorldInfo()
 
         val eventsApi = EventsApiWithContext(
             EventsApi(
@@ -217,7 +222,7 @@ object Agronet : ModInitializer {
             )
         }
 
-        val snapshotCommand = SnapshotCommand(serverName, getEnvOrDefault("LEAGUE_SLUG", ""))
+        val snapshotCommand = SnapshotCommand(serverName, worldSlug ?: getEnvOrDefault("LEAGUE_SLUG", ""))
 
         CommandRegistrationCallback.EVENT.register { dispatcher, _, _ ->
             dispatcher.register(
@@ -695,6 +700,14 @@ object Agronet : ModInitializer {
         logger.info("[AGRONET]: [redis-message]: $message")
         commandSource.sendMessage(message, Formatting.GRAY)
         return numRecipients
+    }
+
+    private fun logWorldInfo() {
+        if (worldSlug == null || worldSnapshot == null) {
+            logger.info("WORLD_SLUG / WORLD_SNAPSHOT not fully set (world: $worldSlug, snapshot: $worldSnapshot), omitting missing keys from run metadata")
+        } else {
+            logger.info("World: $worldSlug, snapshot: $worldSnapshot")
+        }
     }
 
     private fun getEnvOrDefault(key: String, default: String): String {
