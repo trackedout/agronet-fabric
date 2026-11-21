@@ -52,7 +52,7 @@ After verifying, commit changes with a descriptive message. Stage only the files
 
 ## Server Architecture
 
-The dungeon server gets its identity from the `SERVER_NAME` env var (defaults to hostname). Names like `dungeon-0` are converted to `d800`, `dungeon-1` to `d801`, etc. The `DUNGEON_TYPE` is fetched from the dunga-dunga API config at startup (e.g. `do2-s2-comp`), not from an env var.
+The dungeon server gets its identity from the `SERVER_NAME` env var (defaults to hostname). Names like `dungeon-0` are converted to `d800`, `dungeon-1` to `d801`, etc. The `DUNGEON_TYPE` env var holds the world slug (e.g. `do2-s2`) used for dungeon routing. The entrypoint also exports `WORLD_SLUG` and `WORLD_SNAPSHOT` (what the instance loaded at boot); Agronet adds them as `world` and `snapshot` metadata to every event and to the claim when it moves to `in-use`.
 
 The server sends `server-online` heartbeat events every 15 seconds with the player count and `dungeon-type` in metadata. The API uses these to track available dungeons.
 

@@ -14,7 +14,11 @@ import java.util.concurrent.ConcurrentMap
 data object RunContext {
     var serverStartTimestamp: Instant = Instant.now()
     var serverName = "unknown"
-    var dungeonType = "default" // e.g. "default" or "do2-s2-comp"
+    var dungeonType = "default" // The world slug (DUNGEON_TYPE), e.g. "default" or "do2-s2", used for dungeon routing
+
+    // What the instance loaded at boot, exported by the entrypoint. Null when not provided.
+    var worldSlug: String? = null
+    var worldSnapshot: String? = null
     var runId = UUID.randomUUID().toString()
     var initialized = false
     var gameStarted = false
@@ -26,6 +30,11 @@ data object RunContext {
     var claimOwner: String? = null
     var runPlayers: Set<String> = emptySet()
     private var deckHandedOut = false
+
+    fun worldMetadata(): Map<String, String> = listOfNotNull(
+        worldSlug?.let { "world" to it },
+        worldSnapshot?.let { "snapshot" to it },
+    ).toMap()
 
     fun isRunPlayer(playerName: String) = playerName in runPlayers
 

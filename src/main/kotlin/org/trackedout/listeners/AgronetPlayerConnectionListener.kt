@@ -150,7 +150,12 @@ class AgronetPlayerConnectionListener(
         RunContext.runPlayers = runPlayers
         // TODO: Store deck-id - https://github.com/trackedout/agronet-fabric/issues/31
         logger.info("Setting state of Claim ${claim.id} to 'in-use' (players: $runPlayers)")
-        claimApi.claimsIdPatch(claim.id!!, claim.copy(id = null, state = "in-use", claimant = serverName))
+        claimApi.claimsIdPatch(claim.id!!, claim.copy(
+            id = null,
+            state = "in-use",
+            claimant = serverName,
+            metadata = claim.metadata.orEmpty() + RunContext.worldMetadata(),
+        ))
         RunContext.initialized = true
     }
 

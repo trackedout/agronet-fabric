@@ -10,7 +10,7 @@ class EventsApiWithContext(
     fun eventsPost(event: Event): Event {
         var metadata = mapOf(
             "run-id" to RunContext.runId,
-        )
+        ) + RunContext.worldMetadata()
 
         event.player?.let { player ->
             metadata = metadata.plus("slug" to RunContext.playerContext(player).runType())
