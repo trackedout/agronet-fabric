@@ -17,6 +17,7 @@ import org.trackedout.commands.SnapshotCommand
 import org.trackedout.run.ApiClaimStore
 import org.trackedout.run.RunClaimLoader
 import org.trackedout.run.ScorePublisher
+import org.trackedout.scoreblock.ScoreBlockEditorServer
 import org.trackedout.scoreblock.ScoreBlockRuntime
 import org.trackedout.scoreblock.ScoreBlocks
 import org.trackedout.tasks.ApiTaskStore
@@ -48,6 +49,7 @@ object Agronet : ModInitializer {
 
         ProxyMessage.register()
         ScoreBlocks.register()
+        ScoreBlockEditorServer.register()
         registerCommands(environment, apis, eventsApi)
         registerPlayerEvents(apis, heartbeat)
         registerServerEvents(apis, eventsApi, heartbeat, publisher)

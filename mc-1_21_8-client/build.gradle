@@ -1,0 +1,96 @@
+plugins {
+    id 'fabric-loom'
+    id 'org.jetbrains.kotlin.jvm'
+    id 'org.jetbrains.kotlin.plugin.serialization'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    mavenCentral()
+    maven { url 'https://maven.wispforest.io/releases' }
+}
+
+loom {
+    mods {
+        "agronet-client" {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
+
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    modImplementation "net.fabricmc:fabric-language-kotlin:${project.fabric_kotlin_version}"
+
+    modImplementation "io.wispforest:owo-lib:${project.owo_version}"
+    include "io.wispforest:owo-sentinel:${project.owo_version}"
+
+    // For ScoreRule, which core shares with the server
+    implementation project(':core')
+    include "org.jetbrains.kotlinx:kotlinx-serialization-json:${project.kotlinx_serialization_version}"
+}
+
+// The messages are written once, in the server module, and compiled into this one too. A mod jar cannot depend on the
+// server module, because the server mod is not installed on a player's computer.
+def sharedPayloads = tasks.register('copySharedPayloads', Sync) {
+    from('../mc-1_21_8/src/main/kotlin') {
+        include 'org/trackedout/scoreblock/net/**'
+    }
+    into layout.buildDirectory.dir('generated/shared-payloads')
+}
+
+sourceSets.main.kotlin.srcDir(sharedPayloads)
+
+tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+    dependsOn sharedPayloads
+}
+
+processResources {
+    inputs.property "version", project.version
+
+    filesMatching("fabric.mod.json") {
+        expand "version": project.version
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 21
+}
+
+tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).all {
+    kotlinOptions {
+        jvmTarget = 21
+    }
+}
+
+java {
+    withSourcesJar()
+
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
+jar {
+    from("../LICENSE") {
+        rename { "${it}_${project.base.archivesName.get()}" }
+    }
+
+    // The editor only needs the rule, not the rest of core
+    from(project(':core').sourceSets.main.output) {
+        include 'org/trackedout/scoreblock/ScoreRule*.class'
+    }
+}
+
+sourcesJar {
+    dependsOn sharedPayloads
+}

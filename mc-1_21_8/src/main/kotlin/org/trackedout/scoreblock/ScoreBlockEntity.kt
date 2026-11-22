@@ -21,6 +21,14 @@ class ScoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ScoreBloc
 
     private val cooldown = Cooldown()
 
+    /** Replaces the rule and makes sure a tracked objective is synced */
+    fun configure(newRule: ScoreRule) {
+        rule = newRule
+        if (newRule.track && newRule.objective.isNotEmpty()) {
+            ScoreBlockRuntime.tracked?.add(newRule.objective)
+        }
+    }
+
     override fun readData(view: ReadView) {
         super.readData(view)
         rule = view.getOptionalString(RULE_KEY).map { ScoreRule.fromJson(it) }.orElse(null)

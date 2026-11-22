@@ -13,17 +13,14 @@ import net.minecraft.server.command.ServerCommandSource
 import net.minecraft.text.Text
 import net.minecraft.util.Formatting
 import net.minecraft.util.hit.BlockHitResult
-import org.trackedout.RunContext
-import org.trackedout.isSandboxServer
+import org.trackedout.scoreblock.ScoreBlockEditorServer
 import org.trackedout.scoreblock.ScoreBlockEntity
-import org.trackedout.scoreblock.ScoreBlockRuntime
 import org.trackedout.scoreblock.ScoreBlocks
 import org.trackedout.scoreblock.ScoreOperation
 import org.trackedout.scoreblock.ScoreRule
 import org.trackedout.scoreblock.ScoreTarget
 
 private const val REACH_BLOCKS = 6.0
-private const val OPERATOR_PERMISSION_LEVEL = 2
 
 /**
  * `/score-block`: gives score blocks and configures the one the player is looking at. The people who edit a sandbox
@@ -32,9 +29,10 @@ private const val OPERATOR_PERMISSION_LEVEL = 2
 class ScoreBlockCommand {
     fun node(): LiteralArgumentBuilder<ServerCommandSource> =
         literal("score-block")
-            .requires { isSandboxServer(RunContext.serverName) || it.hasPermissionLevel(OPERATOR_PERMISSION_LEVEL) }
+            .requires(ScoreBlockEditorServer::canEdit)
             .then(literal("give").executes(::give))
             .then(literal("show").executes(::show))
+            .then(literal("edit").executes(::openEditor))
             .then(literal("test").executes(::test))
             .then(
                 literal("set")
@@ -76,6 +74,18 @@ class ScoreBlockCommand {
         return 1
     }
 
+    private fun openEditor(context: CommandContext<ServerCommandSource>): Int {
+        val player = context.source.player ?: return fail(context, "Only a player can open the editor")
+        val hit = player.raycast(REACH_BLOCKS, 1.0f, false) as? BlockHitResult
+        val entity = hit?.let { context.source.world.getBlockEntity(it.blockPos) } as? ScoreBlockEntity
+            ?: return fail(context, NOT_LOOKING_AT_ONE)
+        if (!ScoreBlockEditorServer.hasEditor(player)) {
+            return fail(context, "The editor needs the Agronet client mod. Use /score-block set instead")
+        }
+        ScoreBlockEditorServer.open(player, entity.pos, entity)
+        return 1
+    }
+
     private fun test(context: CommandContext<ServerCommandSource>): Int {
         val entity = lookedAtBlock(context) ?: return fail(context, NOT_LOOKING_AT_ONE)
         val fired = entity.fire(context.source.world, ignoreCooldown = true)
@@ -89,10 +99,7 @@ class ScoreBlockCommand {
     private fun edit(context: CommandContext<ServerCommandSource>, change: (ScoreRule) -> ScoreRule): Int {
         val entity = lookedAtBlock(context) ?: return fail(context, NOT_LOOKING_AT_ONE)
         val updated = change(entity.rule ?: ScoreRule(objective = ""))
-        entity.rule = updated
-        if (updated.track && updated.objective.isNotEmpty()) {
-            ScoreBlockRuntime.tracked?.add(updated.objective)
-        }
+        entity.configure(updated)
         describe(context, updated)
         return 1
     }

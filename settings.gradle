@@ -12,4 +12,4 @@ pluginManagement {
 rootProject.name = 'agronet'
 
 // core holds what needs no Minecraft, each mc-* module adapts it to one Minecraft version
-include 'core', 'mc-1_20_1', 'mc-1_21_8'
+include 'core', 'mc-1_20_1', 'mc-1_21_8', 'mc-1_21_8-client'

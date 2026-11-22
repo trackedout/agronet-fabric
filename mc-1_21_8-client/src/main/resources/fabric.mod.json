@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "agronet-client",
+  "version": "${version}",
+  "name": "Agronet Client",
+  "description": "Editor screens for the builders of Tracked Out worlds, such as the score block editor",
+  "authors": [
+    "4Ply"
+  ],
+  "license": "CC0-1.0",
+  "icon": "assets/agronet-client/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      {
+        "value": "org.trackedout.client.AgronetClient",
+        "adapter": "kotlin"
+      }
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.17.0",
+    "minecraft": "1.21.8",
+    "java": ">=21",
+    "fabric-api": "*",
+    "fabric-language-kotlin": "*",
+    "owo-lib": "*"
+  }
+}

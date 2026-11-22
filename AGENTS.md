@@ -4,7 +4,7 @@ A Fabric mod (Kotlin/Gradle) that runs on Decked Out 2 dungeon instances on the 
 
 ## Project Structure
 
-Three Gradle modules. `core` holds what needs no Minecraft, each `mc-*` module adapts it to one Minecraft version and builds that version's mod jar. Core's classes are copied into the jar, so `core` is never deployed on its own. `mc-1_21_8` (jar `agronet-1.21.8-1.0.0.jar`) is for the worlds that are not Decked Out, such as Hungry Hermits: it has no decks or cards, and adds score blocks (see below). Later versions, such as 26.x for Decked Out 3, are further `mc-*` modules. 26.x needs non-remapping Loom and Java 25, so it will probably be a separate Gradle build that includes `core`. Loom 1.11.8 and Gradle 8.14.3 build both existing modules. The Gradle version-specific properties (Minecraft, Yarn, Fabric API) are in each module's `gradle.properties`.
+Four Gradle modules. `core` holds what needs no Minecraft, each `mc-*` module adapts it to one Minecraft version and builds that version's mod jar. Core's classes are copied into the jar, so `core` is never deployed on its own. `mc-1_21_8` (jar `agronet-1.21.8-1.0.0.jar`) is for the worlds that are not Decked Out, such as Hungry Hermits: it has no decks or cards, and adds score blocks (see below). `mc-1_21_8-client` (jar `agronet-client-1.21.8-1.0.0.jar`) is a client-only mod for the people who edit worlds. It draws editor screens with owo-ui (owo-lib 0.12.x) and includes owo-sentinel, so a player without owo-lib is told to install it. Editors also need Fabric Language Kotlin. The server module does not depend on it. Later versions, such as 26.x for Decked Out 3, are further `mc-*` modules. 26.x needs non-remapping Loom and Java 25, so it will probably be a separate Gradle build that includes `core`. Loom 1.11.8 and Gradle 8.14.3 build both existing modules. The Gradle version-specific properties (Minecraft, Yarn, Fabric API) are in each module's `gradle.properties`.
 
 ```
 core/src/main/kotlin/org/trackedout/
@@ -37,6 +37,8 @@ mc-1_20_1/src/main/kotlin/org/trackedout/
 ```
 
 The API client in `core/.../client` is generated: run `../generate-models.sh` from `~/tracked-out` with the dunga-dunga API on localhost:3000. It writes into `core/` and reads `core/openapi-config.yaml` and `core/.openapi-generator-ignore`.
+
+`mc-1_21_8-client` compiles a copy of `mc-1_21_8/.../scoreblock/net/` (the payloads shared with the server, see the `copySharedPayloads` task) because the server mod is not installed on a player's computer. Keep that package free of server-only types. The client jar also bundles `ScoreRule` from `core`.
 
 `mc-1_21_8/src/main/kotlin/org/trackedout/` has the entry point (`Agronet.kt`), `PlayerSessions.kt` (join and leave), the commands, and `scoreblock/` (the Polymer block, its block entity and registration).
 
@@ -201,5 +203,5 @@ Its rule (`core/.../scoreblock/ScoreRule.kt`) is stored as JSON in the block ent
 
 The block creates its objective when it first fires. A tracked objective (the default) is stored in dunga-dunga under the run's league each time the block fires, and again for every player who leaves. The tracked objectives are listed in `<world>/data/agronet-tracked-objectives.json`. A sandbox has no run, so there the scoreboard changes but nothing is stored.
 
-Editors configure blocks with `/score-block` while looking at one: `give`, `show`, `test` (fires it, ignoring the cooldown), and `set objective|amount|operation|target|radius|holder|cooldown|track <value>`. Anyone on a sandbox slot (s4xx, where the allowlist already limits who joins) can use it, elsewhere it needs permission level 2. A rule can also be set with `/data merge block <pos> {rule:'<json>'}`.
+Editors configure blocks with `/score-block` while looking at one: `give`, `show`, `test` (fires it, ignoring the cooldown), and `set objective|amount|operation|target|radius|holder|cooldown|track <value>`. Anyone on a sandbox slot (s4xx, where the allowlist already limits who joins) can use it, elsewhere it needs permission level 2. `/score-block edit` opens an owo-ui editor on a client that has the Agronet client mod. The client sends the rule JSON back, and `ScoreBlockEditorServer` checks permission, distance and `ScoreRule.problem()` before it stores it. A rule can also be set with `/data merge block <pos> {rule:'<json>'}`.
 
