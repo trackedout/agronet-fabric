@@ -36,6 +36,7 @@ import org.trackedout.RunContext.serverName
 import org.trackedout.actions.AddDeckToPlayerInventoryAction
 import org.trackedout.actions.RemoveDeckFromPlayerInventoryAction
 import org.trackedout.actions.ReturnDungeonItemsToDeckAction
+import org.trackedout.client.apis.CatalogApi
 import org.trackedout.client.apis.ClaimApi
 import org.trackedout.client.apis.EventsApi
 import org.trackedout.client.apis.InventoryApi
@@ -50,6 +51,8 @@ import org.trackedout.commands.DoCardCommand
 import org.trackedout.commands.LogEventCommand
 import org.trackedout.commands.RewriteBlocksCommand
 import org.trackedout.commands.SnapshotCommand
+import org.trackedout.data.CatalogStore
+import org.trackedout.data.CatalogUnavailableException
 import org.trackedout.data.LeagueRegistry
 import org.trackedout.fs.enforceEditGamerules
 import org.trackedout.listeners.AgronetPlayerConnectionListener
@@ -161,8 +164,17 @@ object Agronet : ModInitializer {
                 .build()
         )
 
+        val catalogApi = CatalogApi(
+            basePath = dungaAPIPath,
+            client = OkHttpClient.Builder()
+                .connectTimeout(5.seconds.toJavaDuration())
+                .callTimeout(30.seconds.toJavaDuration())
+                .build()
+        )
+
         LeagueRegistry.leaguesApi = leaguesApi
-        LeagueRegistry.refresh()
+        RunContext.catalogStore = CatalogStore(catalogApi::catalogSlugGet, ::worldLeagueSlugs)
+        preloadCatalogs()
 
         val addDeckToPlayerInventoryAction = AddDeckToPlayerInventoryAction(eventsApi, inventoryApi)
         val removeDeckFromPlayerInventoryAction = RemoveDeckFromPlayerInventoryAction()
@@ -700,6 +712,38 @@ object Agronet : ModInitializer {
         logger.info("[AGRONET]: [redis-message]: $message")
         commandSource.sendMessage(message, Formatting.GRAY)
         return numRecipients
+    }
+
+    // A sandbox plays its one league, otherwise the leagues that share this server's world
+    private fun worldLeagueSlugs(): List<String> {
+        getEnvOrDefault("LEAGUE_SLUG", "").ifEmpty { null }?.let { return listOf(it) }
+        val world = worldSlug ?: return emptyList()
+        if (LeagueRegistry.slugsInWorld(world).isEmpty()) {
+            refreshLeagues()
+        }
+        return LeagueRegistry.slugsInWorld(world)
+    }
+
+    private fun refreshLeagues() {
+        try {
+            LeagueRegistry.refresh()
+        } catch (e: Exception) {
+            throw CatalogUnavailableException("Leagues could not be loaded: ${e.message}", e)
+        }
+    }
+
+    // Failures are logged here and retried when a run starts or a card command needs the catalog
+    private fun preloadCatalogs() {
+        try {
+            refreshLeagues()
+        } catch (e: CatalogUnavailableException) {
+            logger.error("League registry preload failed: ${e.message}", e)
+        }
+        try {
+            RunContext.catalogStore.preloadWorld()
+        } catch (e: CatalogUnavailableException) {
+            logger.error("Catalog preload failed, cards stay unavailable until a run or a command loads them: ${e.message}", e)
+        }
     }
 
     private fun logWorldInfo() {

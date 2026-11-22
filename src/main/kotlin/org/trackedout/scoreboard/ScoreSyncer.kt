@@ -2,7 +2,6 @@ package org.trackedout.scoreboard
 
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
 import net.minecraft.resource.ResourceManager
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.network.ServerPlayerEntity
@@ -14,7 +13,6 @@ import org.trackedout.client.apis.ScoreApi
 import org.trackedout.client.apis.TasksApi
 import org.trackedout.client.models.Score
 import org.trackedout.client.models.Task
-import org.trackedout.data.BrillianceCard
 import org.trackedout.data.BrillianceScoreboardDescription
 import org.trackedout.runType
 import java.nio.charset.StandardCharsets
@@ -29,24 +27,13 @@ class ScoreSyncer(
 
     private var objectivesToStore = listOf<String>()
 
-    // Use data from Brilliance to determine which Objectives to store, and Card limits
+    // Use data from Brilliance to determine which Objectives to store
     @Synchronized
     fun reload(resourceManager: ResourceManager) {
         parseBrillianceData(resourceManager, "scoreboards.json") { jsonString ->
             val map = json.decodeFromString<Map<String, BrillianceScoreboardDescription>>(jsonString)
             objectivesToStore = map.filter { it.value.category == "totals" }.keys.toList()
             println("Updated objectives to store to: $objectivesToStore")
-        }
-
-        parseBrillianceData(resourceManager, "cards.json") { jsonString ->
-            val jsonElement = json.parseToJsonElement(jsonString).jsonObject
-            RunContext.brillianceCards = jsonElement.mapValues { (_, value) ->
-                val rawTag = value.jsonObject["tag"]?.toString() ?: error("Missing tag field")
-                val brillianceCard = json.decodeFromJsonElement(BrillianceCard.serializer(), value)
-                brillianceCard.copy(tagRaw = rawTag)
-            }
-
-            println("Card data from Brilliance: ${RunContext.brillianceCards}")
         }
     }
 

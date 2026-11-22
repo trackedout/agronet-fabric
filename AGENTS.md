@@ -158,10 +158,16 @@ Register mixins in `src/main/resources/agronet.mixins.json`. The refmap is `agro
 
 Pattern: Java mixin captures the hook, delegates to a Kotlin singleton listener (e.g. `CraftingScreenHandlerMixin.java` → `CraftingListener.kt`).
 
+## Card catalog
+
+Cards come from the dunga-dunga catalog API (`GET /v1/catalog/<league>`), never from bundled JSON. `CatalogStore` (`data/CatalogStore.kt`, held in `RunContext.catalogStore`) caches one `LeagueCatalog` per league slug and retries failed fetches (`Retry.kt`). It preloads this world's leagues at startup (`LEAGUE_SLUG` on sandboxes, otherwise the leagues of `WORLD_SLUG` from `LeagueRegistry`) and refetches the run's league when a run starts. `RunContext.catalog()` is the run's league during a run, otherwise the world's leagues, and throws `CatalogUnavailableException` when they disagree on their cards. When a catalog cannot be loaded the run does not start and card commands refuse; there is no fallback. `rewrite-blocks` takes `league=<slug>` to name a league explicitly. Only `scoreboards.json` is still bundled (from Brilliance, for the `totals` objectives).
+
+Tests build cards from `src/test/resources/catalog/do2-s2-comp.json` (cards of the real `do2-s2-comp` document, in the authored key order).
+
 ## Brilliance migration commands
 
 - `do2-card play|buy|available <slug>` replaces the generated `do2:cards/<family>/<slug>` functions: same chat log, scoreboard changes and `unique_card_counting` call, then the Agronet card event (via `CardInteractionCommand.process`). Plans live in `cards/CardPlans.kt`; `CardDispatch.kt` ports the dispatch tables from `Brilliance/generators/card_dispatch.py`.
-- `CardParityTest` parses the committed `.mcfunction` files and compares them to the plans. It reads the datapack from `brilliance_functions` and the command block inventory from `brilliance_command_blocks` (gradle.properties, override with `ORG_GRADLE_PROJECT_<name>`). After changing card data or the generators, rerun `./gradlew test`.
+- `CardParityTest` parses the committed `.mcfunction` files and compares them to the plans. It reads the cards from the catalog fixture, the datapack from `brilliance_functions` and the command block inventory from `brilliance_command_blocks` (gradle.properties, override with `ORG_GRADLE_PROJECT_<name>`). After changing card data or the generators, rerun `./gradlew test`.
 - `rewrite-blocks dry-run|apply [options]`, `undo <report>`, `dump-rules [file]` rewrite command block calls to the commands above. `apply` and `undo` only run on builders and sandbox servers. Reports are written to `agronet-reports/` in the server directory. Options: `box=x1,y1,z1,x2,y2,z2 minecarts inventory=<path> rules=<json>`. Rules come from a `RewriteRuleSource` (`rewrite/RewriteRules.kt`).
 
 ## Conventions

@@ -1,6 +1,7 @@
 package org.trackedout.cards
 
 import kotlinx.serialization.json.Json
+import org.trackedout.CatalogFixture
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
@@ -12,7 +13,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
  * every generated card function under cards/ and comparing it to [CardPlans].
  */
 class CardParityTest {
-    private val catalog = CardCatalog.fromBundledResource()
+    private val catalog = CatalogFixture.load().cardCatalog
 
     private fun committedSlugs(family: CardFamily) = BrillianceFunctions.listSlugs("cards/${family.dir}")
 

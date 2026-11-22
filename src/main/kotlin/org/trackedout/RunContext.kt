@@ -3,6 +3,8 @@ package org.trackedout
 import com.google.common.collect.Maps
 import org.trackedout.client.models.Event
 import org.trackedout.data.BrillianceCard
+import org.trackedout.data.CatalogStore
+import org.trackedout.data.LeagueCatalog
 import org.trackedout.data.LeagueRegistry
 import org.trackedout.data.find
 
@@ -58,9 +60,13 @@ data object RunContext {
 
     fun drainEventHandlers(key: String): Set<(Event) -> Unit> = eventHandlers.remove(key) ?: emptySet()
 
-    // Note that all keys are stored without underscores or dashes, e.g. "quickstep" and "suitup"
-    // This is due to a disparity between what Agronet vs Brilliance calls the card
-    var brillianceCards = mapOf<String, BrillianceCard>()
+    lateinit var catalogStore: CatalogStore
+
+    // The league of the run, known once the claim is loaded. Several leagues can share one world.
+    var runLeague: String? = null
+
+    // The run's league during a run, otherwise the world's leagues
+    fun catalog(): LeagueCatalog = runLeague?.let { catalogStore.get(it) } ?: catalogStore.forWorld()
 
     private val playerContextMap: ConcurrentMap<String, PlayerContext> = Maps.newConcurrentMap()
 
@@ -87,7 +93,7 @@ data object RunContext {
     }
 
     fun findCard(cardKey: String): BrillianceCard? {
-        return brillianceCards.find(cardKey)
+        return catalog().cards.find(cardKey)
     }
 }
 

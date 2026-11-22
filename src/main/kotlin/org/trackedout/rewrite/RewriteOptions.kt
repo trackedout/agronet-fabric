@@ -26,9 +26,10 @@ data class RewriteOptions(
     val includeMinecarts: Boolean = false,
     val inventoryPath: String? = null,
     val rulesPath: String? = null,
+    val league: String? = null,
 ) {
     companion object {
-        /** Parses space separated options: `box=x1,y1,z1,x2,y2,z2 minecarts inventory=<path> rules=<path>`. */
+        /** Parses space separated options: `box=x1,y1,z1,x2,y2,z2 minecarts inventory=<path> rules=<path> league=<slug>`. */
         fun parse(text: String?): RewriteOptions {
             var options = RewriteOptions()
             text.orEmpty().trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.forEach { token ->
@@ -38,6 +39,7 @@ data class RewriteOptions(
                     key == "box" && value != null -> options.copy(box = parseBox(value))
                     key == "inventory" && !value.isNullOrEmpty() -> options.copy(inventoryPath = value)
                     key == "rules" && !value.isNullOrEmpty() -> options.copy(rulesPath = value)
+                    key == "league" && !value.isNullOrEmpty() -> options.copy(league = value)
                     else -> throw IllegalArgumentException("Unknown option: $token")
                 }
             }

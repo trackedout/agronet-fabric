@@ -39,20 +39,18 @@ jobs:
         if: ${{ runner.os != 'Windows' }}
         run: chmod +x ./gradlew
 
-      - name: download config files from brilliance
+      - name: download scoreboards from brilliance
         uses: robinraju/release-downloader@v1.10
         with:
           repository: 'trackedout/Brilliance'
           token: ${{ secrets.WORKER_PAT }}
           latest: true
-          fileName: '*.json'
+          fileName: 'scoreboards.json'
           out-file-path: 'brilliance-configs'
 
       - name: build
         env:
           ORG_GRADLE_PROJECT_scoreboards_json: brilliance-configs/scoreboards.json
-          ORG_GRADLE_PROJECT_cards_json: brilliance-configs/Cards.json
-          ORG_GRADLE_PROJECT_artifacts_json: brilliance-configs/Artifacts.json
         run: ./gradlew build
 
       - name: capture build artifacts

@@ -14,6 +14,7 @@ import org.trackedout.RunContext
 import org.trackedout.client.apis.InventoryApi
 import org.trackedout.client.models.Card
 import org.trackedout.client.models.Event
+import org.trackedout.data.CatalogUnavailableException
 import org.trackedout.runType
 import org.trackedout.sendMessage
 
@@ -25,7 +26,16 @@ class CardInteractionCommand(
     private val logger: Logger
         get() = LoggerFactory.getLogger("Agronet")
 
-    fun run(context: CommandContext<ServerCommandSource>, operation: String): Int {
+    fun run(context: CommandContext<ServerCommandSource>, operation: String): Int =
+        try {
+            runOperation(context, operation)
+        } catch (e: CatalogUnavailableException) {
+            logger.error("/$operation refused: ${e.message}")
+            context.source.sendMessage(e.message!!, Formatting.RED)
+            0
+        }
+
+    private fun runOperation(context: CommandContext<ServerCommandSource>, operation: String): Int {
         val rawCard = StringArgumentType.getString(context, "card")
 
         val count = try {

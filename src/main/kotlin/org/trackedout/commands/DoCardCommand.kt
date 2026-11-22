@@ -8,11 +8,13 @@ import net.minecraft.server.command.ServerCommandSource
 import net.minecraft.server.network.ServerPlayerEntity
 import net.minecraft.text.Text
 import net.minecraft.util.Formatting
+import org.slf4j.LoggerFactory
 import org.trackedout.cards.AgronetAction
-import org.trackedout.cards.CardCatalog
 import org.trackedout.cards.CardFamily
 import org.trackedout.cards.CardOpExecutor
 import org.trackedout.cards.CardPlans
+import org.trackedout.RunContext
+import org.trackedout.data.CatalogUnavailableException
 
 /**
  * `do2-card play|buy|available <slug>`: does everything the Brilliance function
@@ -20,7 +22,7 @@ import org.trackedout.cards.CardPlans
  * Agronet card event, without going through the numeric dispatch tables.
  */
 class DoCardCommand(private val cardInteractions: CardInteractionCommand) {
-    private val catalog: CardCatalog by lazy { CardCatalog.fromBundledResource() }
+    private val logger = LoggerFactory.getLogger("Agronet")
 
     private val executor = CardOpExecutor { source, holder, action -> handle(source, holder, action) }
 
@@ -29,6 +31,13 @@ class DoCardCommand(private val cardInteractions: CardInteractionCommand) {
 
     fun run(context: CommandContext<ServerCommandSource>, family: CardFamily): Int {
         val slug = StringArgumentType.getString(context, "card")
+        val catalog = try {
+            RunContext.catalog().cardCatalog
+        } catch (e: CatalogUnavailableException) {
+            logger.error("do2-card ${family.dir} $slug refused: ${e.message}")
+            context.source.sendFeedback({ Text.literal(e.message!!).formatted(Formatting.RED) }, false)
+            return 0
+        }
         val plan = CardPlans.plan(family, slug, catalog)
         if (plan == null) {
             context.source.sendFeedback(

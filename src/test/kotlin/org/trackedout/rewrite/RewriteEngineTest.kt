@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import org.trackedout.cards.CardCatalog
+import org.trackedout.CatalogFixture
 import java.io.File
 
 class RewriteEngineTest {
@@ -131,6 +131,11 @@ class RewriteEngineTest {
     }
 
     @Test
+    fun `options parse the league`() {
+        assertEquals("do2-s2-comp", RewriteOptions.parse("league=do2-s2-comp").league)
+    }
+
+    @Test
     fun `options default to the dungeon box`() {
         assertEquals(RewriteOptions(), RewriteOptions.parse(null))
         assertEquals(BoxBounds.DUNGEON, RewriteOptions.parse("  ").box)
@@ -176,7 +181,7 @@ class RewriteEngineTest {
 
     @Test
     fun `card rules cover exactly the card functions and every rule names a real function`() {
-        val catalog = CardCatalog.fromBundledResource()
+        val catalog = CatalogFixture.load().cardCatalog
         val cardRules = CardRuleSource(catalog).rules()
         val functionsRoot = File(System.getProperty("brilliance.functions"))
 
@@ -195,7 +200,7 @@ class RewriteEngineTest {
     fun `dry run over the real command block inventory is idempotent and finds card calls`() {
         val inventoryDir = File(System.getProperty("brilliance.command_blocks"))
         val commands = InventoryComparison.load(inventoryDir).map { it.command }
-        val cardRewriter = CommandRewriter(CardRuleSource(CardCatalog.fromBundledResource()).rules())
+        val cardRewriter = CommandRewriter(CardRuleSource(CatalogFixture.load().cardCatalog).rules())
 
         val outcomes = commands.map { it to cardRewriter.rewrite(it) }
         val rewrites = outcomes.mapNotNull { (_, outcome) -> (outcome as? RewriteOutcome.Rewrite)?.newCommand }

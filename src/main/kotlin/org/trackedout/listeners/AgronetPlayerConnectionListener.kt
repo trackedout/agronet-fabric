@@ -25,6 +25,7 @@ import org.trackedout.client.models.Score
 import org.trackedout.scoreboard.ScoreSyncer
 import org.trackedout.sendMessage
 import org.trackedout.runType
+import org.trackedout.data.CatalogUnavailableException
 import org.trackedout.data.LeagueRegistry
 
 val json = Json { ignoreUnknownKeys = true }
@@ -106,6 +107,12 @@ class AgronetPlayerConnectionListener(
 
             applyAdvancements(handler.player, scores.results)
 
+        } catch (e: CatalogUnavailableException) {
+            logger.error("Refusing to start the run for $playerName: ${e.message}", e)
+            handler.player.sendMessage(
+                "The card data for your run could not be loaded, so your run cannot start. Contact a moderator", Formatting.RED
+            )
+            return
         } catch (e: Exception) {
             e.printStackTrace()
             handler.player.sendMessage(
@@ -146,6 +153,9 @@ class AgronetPlayerConnectionListener(
         val runPlayers = runPlayersOf(claim)
         claim.metadata?.let { metadata -> runPlayers.forEach { RunContext.addPlayerContext(it, metadata) } }
         claim.metadata?.get("run-id")?.let { RunContext.runId = it }
+        val league = claim.metadata.orEmpty().runType()
+        RunContext.catalogStore.refresh(league)
+        RunContext.runLeague = league
         RunContext.claimOwner = claim.player
         RunContext.runPlayers = runPlayers
         // TODO: Store deck-id - https://github.com/trackedout/agronet-fabric/issues/31

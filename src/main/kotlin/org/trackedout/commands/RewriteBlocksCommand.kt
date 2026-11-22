@@ -20,6 +20,7 @@ import net.minecraft.util.math.BlockPos
 import org.slf4j.LoggerFactory
 import org.trackedout.Agronet
 import org.trackedout.EventsApiWithContext
+import org.trackedout.RunContext
 import org.trackedout.cards.CardCatalog
 import org.trackedout.client.models.Event
 import org.trackedout.rewrite.BlockDecision
@@ -54,7 +55,7 @@ import java.time.format.DateTimeFormatter
  *  - `undo <report>` restores the old commands recorded in an apply report
  *  - `dump-rules [file]` writes the current rules as JSON
  *
- * Options are space separated: `box=x1,y1,z1,x2,y2,z2 minecarts inventory=<path> rules=<path>`.
+ * Options are space separated: `box=x1,y1,z1,x2,y2,z2 minecarts inventory=<path> rules=<path> league=<slug>` (the league whose cards to use, default the run's or the world's).
  */
 class RewriteBlocksCommand(
     private val serverName: String,
@@ -273,7 +274,10 @@ class RewriteBlocksCommand(
 
     private fun ruleSource(server: MinecraftServer, options: RewriteOptions): RewriteRuleSource =
         options.rulesPath?.let { JsonRuleSource.fromFile(resolve(server, it)) }
-            ?: CardRuleSource(CardCatalog.fromBundledResource())
+            ?: CardRuleSource(cardCatalog(options))
+
+    private fun cardCatalog(options: RewriteOptions): CardCatalog =
+        (options.league?.let { RunContext.catalogStore.get(it) } ?: RunContext.catalog()).cardCatalog
 
     private fun findWorld(server: MinecraftServer, dimension: String): ServerWorld? =
         server.getWorld(RegistryKey.of(RegistryKeys.WORLD, Identifier(dimension)))
