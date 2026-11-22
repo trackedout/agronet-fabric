@@ -5,16 +5,16 @@ import net.minecraft.server.command.CommandOutput
 import net.minecraft.text.Text
 import org.slf4j.LoggerFactory
 import org.trackedout.RunContext.serverName
+import org.trackedout.isSandboxServer
 
 private val logger = LoggerFactory.getLogger("Agronet")
-private val SANDBOX_SLOT = Regex("^s4\\d\\d$")
 
 /**
  * True for edit environments (builders and sandbox slots s400–s409) where
  * players run commands directly and expect to see their output.
  */
 private fun isEditServer(): Boolean =
-    serverName.startsWith("builders", ignoreCase = true) || SANDBOX_SLOT.matches(serverName)
+    serverName.startsWith("builders", ignoreCase = true) || isSandboxServer(serverName)
 
 /**
  * Re-assert gamerules that the Brilliance datapack disables (reducedDebugInfo=true

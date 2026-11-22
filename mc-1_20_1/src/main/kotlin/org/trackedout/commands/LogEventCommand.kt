@@ -3,12 +3,13 @@ package org.trackedout.commands
 import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.context.CommandContext
+import net.minecraft.server.MinecraftServer
 import net.minecraft.server.command.ServerCommandSource
 import net.minecraft.text.Text
 import org.trackedout.Agronet.runAsyncTask
 import org.trackedout.Agronet.sendPlayerToLobby
 import org.trackedout.EventsApiWithContext
-import org.trackedout.RunContext
+import org.trackedout.GameEventLog
 import org.trackedout.client.models.Event
 import org.trackedout.scoreboard.ScoreSyncer
 
@@ -16,6 +17,8 @@ class LogEventCommand(
     private val eventsApi: EventsApiWithContext,
     private val scoreSyncer: ScoreSyncer,
 ) : PlayerCommand {
+    private val gameEvents = GameEventLog { eventsApi.eventsPost(it) }
+
     override fun run(context: CommandContext<ServerCommandSource>): Int {
         val event = StringArgumentType.getString(context, "event")
         val count = try {
@@ -56,48 +59,7 @@ class LogEventCommand(
                     count = count,
                 )
 
-                val result = eventsApi.eventsPost(eventObject)
-
-                when (event) {
-                    "game-started" -> {
-                        RunContext.gameStarted = true
-                    }
-
-                    "game-ended" -> {
-                        RunContext.gameEnded = true
-
-                        val server = context.source.server
-                        val spectators = server.playerManager.playerList
-                            .filter { player -> player.commandTags.contains("do2.spectating") }
-                            .filter { player -> !player.commandTags.contains("do2.staff") }
-
-                        logger.info("game-ended event detected, sending ${spectators.size} spectators back to the lobby")
-                        spectators.forEach { spectator ->
-                            sendPlayerToLobby(spectator)
-                        }
-
-                        // Sync scores for all players except spectators
-                        server.playerManager.playerList
-                            .filter { player -> !player.commandTags.contains("do2.spectating") }
-                            .forEach { player ->
-                                scoreSyncer.syncPlayerScoreboard(server, player)
-                            }
-                    }
-
-                    "game-won" -> {
-                        RunContext.gameWon = true
-                    }
-                }
-
-                RunContext.drainEventHandlers(event).forEachIndexed { index, handler ->
-                    logger.info("Running event handler #${index} for $event")
-                    try {
-                        handler(eventObject)
-                    } catch (e: Exception) {
-                        logger.error("Error handling event handler #${index} for $event", e)
-                        e.printStackTrace()
-                    }
-                }
+                val result = gameEvents.log(eventObject) { onGameEnded(context.source.server) }
 
                 context.source.sendFeedback(
                     {
@@ -122,4 +84,23 @@ class LogEventCommand(
 
         return 1
     }
+
+    private fun onGameEnded(server: MinecraftServer) {
+        val spectators = server.playerManager.playerList
+            .filter { player -> player.commandTags.contains("do2.spectating") }
+            .filter { player -> !player.commandTags.contains("do2.staff") }
+
+        logger.info("game-ended event detected, sending ${spectators.size} spectators back to the lobby")
+        spectators.forEach { spectator ->
+            sendPlayerToLobby(spectator)
+        }
+
+        // Sync scores for all players except spectators
+        server.playerManager.playerList
+            .filter { player -> !player.commandTags.contains("do2.spectating") }
+            .forEach { player ->
+                scoreSyncer.syncPlayerScoreboard(server, player)
+            }
+    }
 }
+

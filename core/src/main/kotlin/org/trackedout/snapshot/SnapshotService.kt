@@ -2,11 +2,11 @@ package org.trackedout.snapshot
 
 import org.slf4j.LoggerFactory
 import org.trackedout.AsyncRunner
+import org.trackedout.isSandboxServer
 import java.io.File
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
-private val SANDBOX_SLOT = Regex("^s4\\d\\d$")
 private const val RESTIC_TIMEOUT_SECONDS = 300L
 private const val HEARTBEAT_INTERVAL_MS = 15_000L
 
@@ -43,7 +43,7 @@ class SnapshotService(
 
     /** Returns false when the snapshot was refused, after telling [output] why */
     fun create(world: WorldSaver, output: SnapshotOutput): Boolean {
-        if (!SANDBOX_SLOT.matches(serverName)) {
+        if (!isSandboxServer(serverName)) {
             output.tell(Tone.ERROR, "Snapshots are only available on sandbox servers")
             return false
         }

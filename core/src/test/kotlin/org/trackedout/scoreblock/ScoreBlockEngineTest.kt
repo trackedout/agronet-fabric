@@ -163,7 +163,7 @@ class ScoreBlockEngineTest {
         fire(ScoreRule("hh.tips", ScoreOperation.ADD, 7))
         stored.clear()
 
-        TrackedScoreSync(scoreboard, ScorePublisher { stored += it }, tracked).sync("Ann")
+        TrackedScoreSync(scoreboard, ScorePublisher { stored += it }, tracked) { it() }.sync("Ann")
 
         assertEquals(mapOf("hh.served" to 3, "hh.tips" to 7), stored.associate { it.key!! to it.value!!.toInt() })
     }
@@ -173,7 +173,7 @@ class ScoreBlockEngineTest {
         fire(ScoreRule("hh.served"))
         stored.clear()
 
-        TrackedScoreSync(scoreboard, ScorePublisher { stored += it }, tracked).sync("Zed")
+        TrackedScoreSync(scoreboard, ScorePublisher { stored += it }, tracked) { it() }.sync("Zed")
 
         assertEquals(emptyList<Score>(), stored)
     }
