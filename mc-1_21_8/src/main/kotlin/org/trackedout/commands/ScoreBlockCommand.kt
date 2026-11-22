@@ -1,0 +1,127 @@
+package org.trackedout.commands
+
+import com.mojang.brigadier.arguments.BoolArgumentType
+import com.mojang.brigadier.arguments.IntegerArgumentType
+import com.mojang.brigadier.arguments.StringArgumentType
+import com.mojang.brigadier.builder.ArgumentBuilder
+import com.mojang.brigadier.builder.LiteralArgumentBuilder
+import com.mojang.brigadier.context.CommandContext
+import net.minecraft.item.ItemStack
+import net.minecraft.server.command.CommandManager.argument
+import net.minecraft.server.command.CommandManager.literal
+import net.minecraft.server.command.ServerCommandSource
+import net.minecraft.text.Text
+import net.minecraft.util.Formatting
+import net.minecraft.util.hit.BlockHitResult
+import org.trackedout.RunContext
+import org.trackedout.isSandboxServer
+import org.trackedout.scoreblock.ScoreBlockEntity
+import org.trackedout.scoreblock.ScoreBlockRuntime
+import org.trackedout.scoreblock.ScoreBlocks
+import org.trackedout.scoreblock.ScoreOperation
+import org.trackedout.scoreblock.ScoreRule
+import org.trackedout.scoreblock.ScoreTarget
+
+private const val REACH_BLOCKS = 6.0
+private const val OPERATOR_PERMISSION_LEVEL = 2
+
+/**
+ * `/score-block`: gives score blocks and configures the one the player is looking at. The people who edit a sandbox
+ * can use it there, anywhere else it needs a permission level of 2.
+ */
+class ScoreBlockCommand {
+    fun node(): LiteralArgumentBuilder<ServerCommandSource> =
+        literal("score-block")
+            .requires { isSandboxServer(RunContext.serverName) || it.hasPermissionLevel(OPERATOR_PERMISSION_LEVEL) }
+            .then(literal("give").executes(::give))
+            .then(literal("show").executes(::show))
+            .then(literal("test").executes(::test))
+            .then(
+                literal("set")
+                    .then(setting("objective", StringArgumentType.word()) { rule, context -> rule.copy(objective = StringArgumentType.getString(context, "value")) })
+                    .then(setting("amount", IntegerArgumentType.integer()) { rule, context -> rule.copy(amount = IntegerArgumentType.getInteger(context, "value")) })
+                    .then(setting("radius", IntegerArgumentType.integer(1, ScoreRule.MAX_RADIUS)) { rule, context -> rule.copy(radius = IntegerArgumentType.getInteger(context, "value")) })
+                    .then(setting("cooldown", IntegerArgumentType.integer(0)) { rule, context -> rule.copy(cooldownTicks = IntegerArgumentType.getInteger(context, "value")) })
+                    .then(setting("holder", StringArgumentType.string()) { rule, context -> rule.copy(holder = StringArgumentType.getString(context, "value")) })
+                    .then(setting("track", BoolArgumentType.bool()) { rule, context -> rule.copy(track = BoolArgumentType.getBool(context, "value")) })
+                    .then(choice("operation", ScoreOperation.entries.associateBy { it.name.lowercase() }) { rule, operation -> rule.copy(operation = operation) })
+                    .then(choice("target", ScoreTarget.entries.associateBy { it.name.lowercase().replace('_', '-') }) { rule, target -> rule.copy(target = target) })
+            )
+
+    private fun <T> setting(
+        name: String,
+        type: com.mojang.brigadier.arguments.ArgumentType<T>,
+        change: (ScoreRule, CommandContext<ServerCommandSource>) -> ScoreRule,
+    ): ArgumentBuilder<ServerCommandSource, *> =
+        literal(name).then(argument("value", type).executes { context -> edit(context) { change(it, context) } })
+
+    private fun <T> choice(name: String, options: Map<String, T>, change: (ScoreRule, T) -> ScoreRule): ArgumentBuilder<ServerCommandSource, *> {
+        val node = literal(name)
+        options.forEach { (optionName, option) ->
+            node.then(literal(optionName).executes { context -> edit(context) { change(it, option) } })
+        }
+        return node
+    }
+
+    private fun give(context: CommandContext<ServerCommandSource>): Int {
+        val player = context.source.player ?: return fail(context, "Only a player can be given a score block")
+        player.giveItemStack(ItemStack(ScoreBlocks.item))
+        say(context, "Place it, look at it and use /score-block set objective <name> to configure it", Formatting.GREEN)
+        return 1
+    }
+
+    private fun show(context: CommandContext<ServerCommandSource>): Int {
+        val entity = lookedAtBlock(context) ?: return fail(context, NOT_LOOKING_AT_ONE)
+        describe(context, entity.rule)
+        return 1
+    }
+
+    private fun test(context: CommandContext<ServerCommandSource>): Int {
+        val entity = lookedAtBlock(context) ?: return fail(context, NOT_LOOKING_AT_ONE)
+        val fired = entity.fire(context.source.world, ignoreCooldown = true)
+        if (!fired) {
+            return fail(context, "The block has no rule yet, or the server has not finished starting")
+        }
+        say(context, "Fired the block", Formatting.GREEN)
+        return 1
+    }
+
+    private fun edit(context: CommandContext<ServerCommandSource>, change: (ScoreRule) -> ScoreRule): Int {
+        val entity = lookedAtBlock(context) ?: return fail(context, NOT_LOOKING_AT_ONE)
+        val updated = change(entity.rule ?: ScoreRule(objective = ""))
+        entity.rule = updated
+        if (updated.track && updated.objective.isNotEmpty()) {
+            ScoreBlockRuntime.tracked?.add(updated.objective)
+        }
+        describe(context, updated)
+        return 1
+    }
+
+    private fun describe(context: CommandContext<ServerCommandSource>, rule: ScoreRule?) {
+        if (rule == null) {
+            say(context, "This score block has no rule yet", Formatting.YELLOW)
+            return
+        }
+        say(context, rule.summary(), Formatting.AQUA)
+        rule.problem()?.let { say(context, "It does not work yet: $it", Formatting.YELLOW) }
+    }
+
+    private fun lookedAtBlock(context: CommandContext<ServerCommandSource>): ScoreBlockEntity? {
+        val player = context.source.player ?: return null
+        val hit = player.raycast(REACH_BLOCKS, 1.0f, false) as? BlockHitResult ?: return null
+        return context.source.world.getBlockEntity(hit.blockPos) as? ScoreBlockEntity
+    }
+
+    private fun say(context: CommandContext<ServerCommandSource>, message: String, format: Formatting) {
+        context.source.sendFeedback({ Text.literal(message).formatted(format) }, false)
+    }
+
+    private fun fail(context: CommandContext<ServerCommandSource>, message: String): Int {
+        context.source.sendError(Text.literal(message))
+        return 0
+    }
+
+    private companion object {
+        const val NOT_LOOKING_AT_ONE = "Look at a score block, within $REACH_BLOCKS blocks"
+    }
+}

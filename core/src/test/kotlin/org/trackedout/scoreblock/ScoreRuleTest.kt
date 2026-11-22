@@ -68,4 +68,24 @@ class ScoreRuleTest {
     fun `a negative cooldown is refused`() {
         assertEquals("The cooldown cannot be negative", ScoreRule("a", cooldownTicks = -1).problem())
     }
+
+    @Test
+    fun `the summary names the change, who is credited and whether it is synced`() {
+        assertEquals(
+            "Add 1 to hh.served for the claim owner (cooldown 0 ticks, synced to the database)",
+            ScoreRule("hh.served").summary(),
+        )
+        assertEquals(
+            "Remove 2 from hh.tips for players within 8 blocks (cooldown 10 ticks, not synced)",
+            ScoreRule("hh.tips", ScoreOperation.REMOVE, 2, ScoreTarget.NEARBY_PLAYERS, radius = 8, cooldownTicks = 10, track = false).summary(),
+        )
+        assertEquals(
+            "Set hh.day to 3 for the holder \$game (cooldown 0 ticks, synced to the database)",
+            ScoreRule("hh.day", ScoreOperation.SET, 3, ScoreTarget.HOLDER, holder = "\$game").summary(),
+        )
+        assertEquals(
+            "Add 1 to hh.served for every run player (cooldown 0 ticks, synced to the database)",
+            ScoreRule("hh.served", target = ScoreTarget.RUN_PLAYERS).summary(),
+        )
+    }
 }

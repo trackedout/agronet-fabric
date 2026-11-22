@@ -52,6 +52,23 @@ data class ScoreRule(
         else -> null
     }
 
+    /** One line for the person configuring the block */
+    fun summary(): String {
+        val change = when (operation) {
+            ScoreOperation.ADD -> "Add $amount to $objective"
+            ScoreOperation.REMOVE -> "Remove $amount from $objective"
+            ScoreOperation.SET -> "Set $objective to $amount"
+        }
+        val credited = when (target) {
+            ScoreTarget.CLAIM_OWNER -> "the claim owner"
+            ScoreTarget.RUN_PLAYERS -> "every run player"
+            ScoreTarget.NEARBY_PLAYERS -> "players within $radius blocks"
+            ScoreTarget.HOLDER -> "the holder $holder"
+        }
+        val synced = if (track) "synced to the database" else "not synced"
+        return "$change for $credited (cooldown $cooldownTicks ticks, $synced)"
+    }
+
     fun toJson(): String = JSON.encodeToString(serializer(), this)
 
     companion object {

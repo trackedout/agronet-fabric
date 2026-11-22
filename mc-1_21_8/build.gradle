@@ -15,6 +15,7 @@ base {
 
 repositories {
     mavenCentral()
+    maven { url 'https://maven.nucleoid.xyz/' }
 }
 
 loom {
@@ -32,6 +33,9 @@ dependencies {
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
     modImplementation "net.fabricmc:fabric-language-kotlin:${project.fabric_kotlin_version}"
+
+    // Server-side blocks that a vanilla client sees as a vanilla block. The world's mods include the bundled jar
+    modImplementation "eu.pb4:polymer-core:${project.polymer_version}"
 
     implementation project(':core')
 
