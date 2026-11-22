@@ -1,6 +1,5 @@
 package org.trackedout.scoreboard
 
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import net.minecraft.resource.ResourceManager
 import net.minecraft.server.MinecraftServer
@@ -11,9 +10,9 @@ import org.trackedout.RunContext
 import org.trackedout.RunContext.serverName
 import org.trackedout.client.apis.ScoreApi
 import org.trackedout.client.apis.TasksApi
-import org.trackedout.client.models.Score
 import org.trackedout.client.models.Task
 import org.trackedout.data.BrillianceScoreboardDescription
+import org.trackedout.run.ScorePublisher
 import org.trackedout.runType
 import java.nio.charset.StandardCharsets
 
@@ -24,6 +23,8 @@ class ScoreSyncer(
     private val tasksApi: TasksApi,
 ) {
     private val logger = LoggerFactory.getLogger("ServerPlayConnectionJoin")
+
+    private val publisher = ScorePublisher { scoreApi.scoresPost(it) }
 
     private var objectivesToStore = listOf<String>()
 
@@ -95,30 +96,7 @@ class ScoreSyncer(
                 return
             }
 
-            logger.info("Storing ${batchMap.size} objectives for player $playerName")
-            logger.info("BatchMap: ${Json.encodeToString(batchMap)}")
-
-            val slug = RunContext.playerContext(playerName).runType()
-            val metadata = mapOf("run-id" to RunContext.runId)
-
-            // Chunk batchMap into batches of 100 entries
-            batchMap.entries.chunked(100).forEach { chunk ->
-                logger.info("Storing chunk of ${chunk.size} objectives for player $playerName")
-                logger.info("Chunk: ${Json.encodeToString(chunk.associate { it.key to it.value })}")
-
-                scoreApi.scoresPost(
-                    chunk.map {
-                        Score(
-                            player = playerName,
-                            slug = slug,
-                            key = it.key,
-                            value = it.value.toBigDecimal(),
-                            metadata = metadata,
-                        )
-                    })
-            }
-
-            logger.info("Successfully stored ${batchMap.size} objectives for player $playerName with metadata: ${Json.encodeToString(metadata)}")
+            publisher.publish(playerName, RunContext.playerContext(playerName).runType(), batchMap)
 
             tasksApi.tasksPost(
                 Task(
