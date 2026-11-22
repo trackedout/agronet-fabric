@@ -6,6 +6,7 @@ src/main/kotlin/org/trackedout/client/apis/InventoryApi.kt
 src/main/kotlin/org/trackedout/client/apis/LeaguesApi.kt
 src/main/kotlin/org/trackedout/client/apis/PartiesApi.kt
 src/main/kotlin/org/trackedout/client/apis/ScoreApi.kt
+src/main/kotlin/org/trackedout/client/apis/SettingsApi.kt
 src/main/kotlin/org/trackedout/client/apis/StatusApi.kt
 src/main/kotlin/org/trackedout/client/apis/TasksApi.kt
 src/main/kotlin/org/trackedout/client/apis/WorldsApi.kt
@@ -47,8 +48,10 @@ src/main/kotlin/org/trackedout/client/models/LeagueEventHandlersInner.kt
 src/main/kotlin/org/trackedout/client/models/LeagueEventHandlersInnerActionsInner.kt
 src/main/kotlin/org/trackedout/client/models/LeagueEventHandlersInnerTrigger.kt
 src/main/kotlin/org/trackedout/client/models/LeagueParty.kt
+src/main/kotlin/org/trackedout/client/models/LeaguePhase.kt
 src/main/kotlin/org/trackedout/client/models/LeaguePhaseTransition.kt
 src/main/kotlin/org/trackedout/client/models/LeaguePhaseTransitionAllocation.kt
+src/main/kotlin/org/trackedout/client/models/LeaguePhases.kt
 src/main/kotlin/org/trackedout/client/models/LeaguePhasesInner.kt
 src/main/kotlin/org/trackedout/client/models/LeagueSandboxInstance.kt
 src/main/kotlin/org/trackedout/client/models/LeagueSandboxLaunch409Response.kt
@@ -66,6 +69,10 @@ src/main/kotlin/org/trackedout/client/models/Party.kt
 src/main/kotlin/org/trackedout/client/models/SandboxUpdateRequest.kt
 src/main/kotlin/org/trackedout/client/models/Score.kt
 src/main/kotlin/org/trackedout/client/models/ScoresGet200Response.kt
+src/main/kotlin/org/trackedout/client/models/Settings.kt
+src/main/kotlin/org/trackedout/client/models/SettingsGet200Response.kt
+src/main/kotlin/org/trackedout/client/models/SettingsLeagues.kt
+src/main/kotlin/org/trackedout/client/models/SettingsLobby.kt
 src/main/kotlin/org/trackedout/client/models/StatusSection.kt
 src/main/kotlin/org/trackedout/client/models/StatusSectionLinesInner.kt
 src/main/kotlin/org/trackedout/client/models/StorageItemsGet200Response.kt
@@ -74,5 +81,7 @@ src/main/kotlin/org/trackedout/client/models/TasksGet200Response.kt
 src/main/kotlin/org/trackedout/client/models/TasksIdPatchRequest.kt
 src/main/kotlin/org/trackedout/client/models/World.kt
 src/main/kotlin/org/trackedout/client/models/WorldForkFrom.kt
+src/main/kotlin/org/trackedout/client/models/WorldMinecraft.kt
+src/main/kotlin/org/trackedout/client/models/WorldResourcePack.kt
 src/main/kotlin/org/trackedout/client/models/WorldStorage.kt
 src/main/kotlin/org/trackedout/client/models/WorldsGet200Response.kt

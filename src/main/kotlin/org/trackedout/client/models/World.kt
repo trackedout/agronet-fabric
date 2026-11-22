@@ -16,9 +16,9 @@
 package org.trackedout.client.models
 
 import org.trackedout.client.models.LeagueAsset
-import org.trackedout.client.models.LeagueServerMinecraft
-import org.trackedout.client.models.LeagueServerResourcePack
 import org.trackedout.client.models.WorldForkFrom
+import org.trackedout.client.models.WorldMinecraft
+import org.trackedout.client.models.WorldResourcePack
 import org.trackedout.client.models.WorldStorage
 
 import com.squareup.moshi.Json
@@ -29,16 +29,16 @@ import com.squareup.moshi.JsonClass
  *
  * @param slug 
  * @param storage 
+ * @param claimFilters An empty object means no filters
+ * @param minecraft 
+ * @param datapacks An empty array means none
+ * @param mods An empty array means none
+ * @param resourcePack 
  * @param id 
- * @param buildServer A persistent build server that owns the world. Unset means on-demand sandboxes
+ * @param buildServer A persistent build server that owns the world, and only that world. Unset means on-demand sandboxes
  * @param builders Players allowed to build, besides the owners of the leagues playing the world
  * @param idleTimeoutMinutes 
  * @param forkFrom 
- * @param claimFilters 
- * @param minecraft 
- * @param datapacks 
- * @param mods 
- * @param resourcePack 
  * @param createdAt 
  * @param updatedAt 
  */
@@ -52,10 +52,28 @@ data class World (
     @Json(name = "storage")
     val storage: WorldStorage,
 
+    /* An empty object means no filters */
+    @Json(name = "claimFilters")
+    val claimFilters: kotlin.collections.Map<kotlin.String, kotlin.collections.List<kotlin.String>>,
+
+    @Json(name = "minecraft")
+    val minecraft: WorldMinecraft,
+
+    /* An empty array means none */
+    @Json(name = "datapacks")
+    val datapacks: kotlin.collections.List<LeagueAsset>,
+
+    /* An empty array means none */
+    @Json(name = "mods")
+    val mods: kotlin.collections.List<LeagueAsset>,
+
+    @Json(name = "resourcePack")
+    val resourcePack: WorldResourcePack,
+
     @Json(name = "id")
     val id: kotlin.String? = null,
 
-    /* A persistent build server that owns the world. Unset means on-demand sandboxes */
+    /* A persistent build server that owns the world, and only that world. Unset means on-demand sandboxes */
     @Json(name = "buildServer")
     val buildServer: World.BuildServer? = null,
 
@@ -69,21 +87,6 @@ data class World (
     @Json(name = "forkFrom")
     val forkFrom: WorldForkFrom? = null,
 
-    @Json(name = "claimFilters")
-    val claimFilters: kotlin.collections.Map<kotlin.String, kotlin.collections.List<kotlin.String>>? = null,
-
-    @Json(name = "minecraft")
-    val minecraft: LeagueServerMinecraft? = null,
-
-    @Json(name = "datapacks")
-    val datapacks: kotlin.collections.List<LeagueAsset>? = null,
-
-    @Json(name = "mods")
-    val mods: kotlin.collections.List<LeagueAsset>? = null,
-
-    @Json(name = "resourcePack")
-    val resourcePack: LeagueServerResourcePack? = null,
-
     @Json(name = "createdAt")
     val createdAt: java.time.OffsetDateTime? = null,
 
@@ -93,7 +96,7 @@ data class World (
 ) {
 
     /**
-     * A persistent build server that owns the world. Unset means on-demand sandboxes
+     * A persistent build server that owns the world, and only that world. Unset means on-demand sandboxes
      *
      * Values: builders,builders2
      */

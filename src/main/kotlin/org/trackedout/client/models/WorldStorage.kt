@@ -23,7 +23,7 @@ import com.squareup.moshi.JsonClass
  * 
  *
  * @param source restic restores the world's own snapshot, s3-zip pulls a prebuilt dungeon world zip
- * @param zip Only for s3-zip. A full s3 URI or a key relative to the backups bucket
+ * @param zip Required for s3-zip, not allowed for restic. A full s3 URI or a key relative to the backups bucket
  */
 
 
@@ -33,7 +33,7 @@ data class WorldStorage (
     @Json(name = "source")
     val source: WorldStorage.Source,
 
-    /* Only for s3-zip. A full s3 URI or a key relative to the backups bucket */
+    /* Required for s3-zip, not allowed for restic. A full s3 URI or a key relative to the backups bucket */
     @Json(name = "zip")
     val zip: kotlin.String? = null
 

@@ -21,6 +21,7 @@ import okhttp3.HttpUrl
 
 import org.trackedout.client.models.League
 import org.trackedout.client.models.LeagueBuilderAllowlistEntry
+import org.trackedout.client.models.LeaguePhases
 import org.trackedout.client.models.LeagueSandboxInstance
 import org.trackedout.client.models.LeagueSandboxLaunch409Response
 import org.trackedout.client.models.LeagueServer
@@ -53,7 +54,7 @@ class LeaguesApi(basePath: kotlin.String = defaultBasePath, client: OkHttpClient
 
     /**
      * Get builder allowlist for a league
-     * Returns the whitelist of players allowed to join the league&#39;s build server, the league owner, then the builders of its world.
+     * Returns the whitelist of players allowed to join the league&#39;s build server, which is the league owner, then the builders of its world
      * @param slug 
      * @return kotlin.collections.List<LeagueBuilderAllowlistEntry>
      * @throws IllegalStateException If the request is not correctly configured
@@ -84,7 +85,7 @@ class LeaguesApi(basePath: kotlin.String = defaultBasePath, client: OkHttpClient
 
     /**
      * Get builder allowlist for a league
-     * Returns the whitelist of players allowed to join the league&#39;s build server, the league owner, then the builders of its world.
+     * Returns the whitelist of players allowed to join the league&#39;s build server, which is the league owner, then the builders of its world
      * @param slug 
      * @return ApiResponse<kotlin.collections.List<LeagueBuilderAllowlistEntry>?>
      * @throws IllegalStateException If the request is not correctly configured
@@ -115,6 +116,145 @@ class LeaguesApi(basePath: kotlin.String = defaultBasePath, client: OkHttpClient
         return RequestConfig(
             method = RequestMethod.GET,
             path = "/leagues/{slug}/builder-allowlist".replace("{"+"slug"+"}", encodeURIComponent(slug.toString())),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = false,
+            body = localVariableBody
+        )
+    }
+
+    /**
+     * Get a league&#39;s phases
+     * The league&#39;s phase schedule with the state of each phase.
+     * @param slug 
+     * @return LeaguePhases
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     * @throws UnsupportedOperationException If the API returns an informational or redirection response
+     * @throws ClientException If the API returns a client error response
+     * @throws ServerException If the API returns a server error response
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
+    fun leaguePhases(slug: kotlin.String) : LeaguePhases {
+        val localVarResponse = leaguePhasesWithHttpInfo(slug = slug)
+
+        return when (localVarResponse.responseType) {
+            ResponseType.Success -> (localVarResponse as Success<*>).data as LeaguePhases
+            ResponseType.Informational -> throw UnsupportedOperationException("Client does not support Informational responses.")
+            ResponseType.Redirection -> throw UnsupportedOperationException("Client does not support Redirection responses.")
+            ResponseType.ClientError -> {
+                val localVarError = localVarResponse as ClientError<*>
+                throw ClientException("Client error : ${localVarError.statusCode} ${localVarError.message.orEmpty()}", localVarError.statusCode, localVarResponse)
+            }
+            ResponseType.ServerError -> {
+                val localVarError = localVarResponse as ServerError<*>
+                throw ServerException("Server error : ${localVarError.statusCode} ${localVarError.message.orEmpty()} ${localVarError.body}", localVarError.statusCode, localVarResponse)
+            }
+        }
+    }
+
+    /**
+     * Get a league&#39;s phases
+     * The league&#39;s phase schedule with the state of each phase.
+     * @param slug 
+     * @return ApiResponse<LeaguePhases?>
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class)
+    fun leaguePhasesWithHttpInfo(slug: kotlin.String) : ApiResponse<LeaguePhases?> {
+        val localVariableConfig = leaguePhasesRequestConfig(slug = slug)
+
+        return request<Unit, LeaguePhases>(
+            localVariableConfig
+        )
+    }
+
+    /**
+     * To obtain the request config of the operation leaguePhases
+     *
+     * @param slug 
+     * @return RequestConfig
+     */
+    fun leaguePhasesRequestConfig(slug: kotlin.String) : RequestConfig<Unit> {
+        val localVariableBody = null
+        val localVariableQuery: MultiValueMap = mutableMapOf()
+        val localVariableHeaders: MutableMap<String, String> = mutableMapOf()
+        localVariableHeaders["Accept"] = "application/json"
+
+        return RequestConfig(
+            method = RequestMethod.GET,
+            path = "/leagues/{slug}/phases".replace("{"+"slug"+"}", encodeURIComponent(slug.toString())),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = false,
+            body = localVariableBody
+        )
+    }
+
+    /**
+     * Get the phases of the current competitive league
+     * Of the scored leagues with a phase schedule, returns the one with an active phase, else the one whose schedule ended last. The schedule is authored on the league, each phase&#39;s state is runtime state. 
+     * @return LeaguePhases
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     * @throws UnsupportedOperationException If the API returns an informational or redirection response
+     * @throws ClientException If the API returns a client error response
+     * @throws ServerException If the API returns a server error response
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
+    fun leaguePhasesCurrent() : LeaguePhases {
+        val localVarResponse = leaguePhasesCurrentWithHttpInfo()
+
+        return when (localVarResponse.responseType) {
+            ResponseType.Success -> (localVarResponse as Success<*>).data as LeaguePhases
+            ResponseType.Informational -> throw UnsupportedOperationException("Client does not support Informational responses.")
+            ResponseType.Redirection -> throw UnsupportedOperationException("Client does not support Redirection responses.")
+            ResponseType.ClientError -> {
+                val localVarError = localVarResponse as ClientError<*>
+                throw ClientException("Client error : ${localVarError.statusCode} ${localVarError.message.orEmpty()}", localVarError.statusCode, localVarResponse)
+            }
+            ResponseType.ServerError -> {
+                val localVarError = localVarResponse as ServerError<*>
+                throw ServerException("Server error : ${localVarError.statusCode} ${localVarError.message.orEmpty()} ${localVarError.body}", localVarError.statusCode, localVarResponse)
+            }
+        }
+    }
+
+    /**
+     * Get the phases of the current competitive league
+     * Of the scored leagues with a phase schedule, returns the one with an active phase, else the one whose schedule ended last. The schedule is authored on the league, each phase&#39;s state is runtime state. 
+     * @return ApiResponse<LeaguePhases?>
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class)
+    fun leaguePhasesCurrentWithHttpInfo() : ApiResponse<LeaguePhases?> {
+        val localVariableConfig = leaguePhasesCurrentRequestConfig()
+
+        return request<Unit, LeaguePhases>(
+            localVariableConfig
+        )
+    }
+
+    /**
+     * To obtain the request config of the operation leaguePhasesCurrent
+     *
+     * @return RequestConfig
+     */
+    fun leaguePhasesCurrentRequestConfig() : RequestConfig<Unit> {
+        val localVariableBody = null
+        val localVariableQuery: MultiValueMap = mutableMapOf()
+        val localVariableHeaders: MutableMap<String, String> = mutableMapOf()
+        localVariableHeaders["Accept"] = "application/json"
+
+        return RequestConfig(
+            method = RequestMethod.GET,
+            path = "/leagues/phases/current",
             query = localVariableQuery,
             headers = localVariableHeaders,
             requiresAuthentication = false,

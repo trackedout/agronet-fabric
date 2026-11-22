@@ -260,7 +260,7 @@ class WorldsApi(basePath: kotlin.String = defaultBasePath, client: OkHttpClient 
 
     /**
      * Create or update a world
-     * Upsert a world configuration by slug.
+     * Upsert a world configuration by slug. The document replaces the stored one, so an optional field that is left out is cleared. Every field a server needs is required: storage (with zip for s3-zip), claimFilters, minecraft (version and protocol), datapacks, mods and resourcePack. \&quot;None\&quot; is explicit: {} for claimFilters, [] for datapacks and mods, and an object with only none set to true for resourcePack. A build server can have only one world, a second one is refused with 409. 
      * @param world 
      * @return World
      * @throws IllegalStateException If the request is not correctly configured
@@ -291,7 +291,7 @@ class WorldsApi(basePath: kotlin.String = defaultBasePath, client: OkHttpClient 
 
     /**
      * Create or update a world
-     * Upsert a world configuration by slug.
+     * Upsert a world configuration by slug. The document replaces the stored one, so an optional field that is left out is cleared. Every field a server needs is required: storage (with zip for s3-zip), claimFilters, minecraft (version and protocol), datapacks, mods and resourcePack. \&quot;None\&quot; is explicit: {} for claimFilters, [] for datapacks and mods, and an object with only none set to true for resourcePack. A build server can have only one world, a second one is refused with 409. 
      * @param world 
      * @return ApiResponse<World?>
      * @throws IllegalStateException If the request is not correctly configured
