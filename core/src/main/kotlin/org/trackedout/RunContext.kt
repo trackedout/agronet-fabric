@@ -67,6 +67,9 @@ data object RunContext {
     // The run's league during a run, otherwise the world's leagues
     fun catalog(): LeagueCatalog = runLeague?.let { catalogStore.get(it) } ?: catalogStore.forWorld()
 
+    // The league scores are stored under, which only a run has. A sandbox has no run, so nothing is stored there
+    fun scoreSlug(): String? = if (initialized) runLeague else null
+
     // False for a league that is not Decked Out: it has no cards, so its players get no deck
     fun runHasCatalog(): Boolean = runLeague?.let { catalogStore.hasCatalog(it) } ?: false
 
