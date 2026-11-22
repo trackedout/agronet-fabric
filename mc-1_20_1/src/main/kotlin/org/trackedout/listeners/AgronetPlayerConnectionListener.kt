@@ -89,7 +89,8 @@ class AgronetPlayerConnectionListener(
             )
             logger.info("Fetched ${scores.results?.size} scoreboards for $playerName in ${System.currentTimeMillis() - startTime}ms")
 
-            val scoreboards = scores.results!!
+            val results = scores.results!!
+            val scoreboards = results
                 .filter { isDungeonScoreboard(it.key!!) }
 
             logger.info("Applying scoreboards: ${scoreboards.map { it.key to it.value }}")
@@ -106,7 +107,7 @@ class AgronetPlayerConnectionListener(
             }
             logger.info("Finished processing ${scoreboards.size} scoreboards for $playerName in ${System.currentTimeMillis() - startTime}ms")
 
-            applyAdvancements(handler.player, scores.results)
+            applyAdvancements(handler.player, results)
 
         } catch (e: CatalogUnavailableException) {
             logger.error("Refusing to start the run for $playerName: ${e.message}", e)
@@ -208,7 +209,10 @@ class AgronetPlayerConnectionListener(
         val advancements = results
             .filter { it.key!!.startsWith(ADVANCEMENT_PREFIX) }
             .map { it.copy(key = it.key?.substring(ADVANCEMENT_PREFIX.length)) }
-            .filter { it.key!!.isNotBlank() && it.key.contains("#") && !it.key.contains("visible") && !it.key.contains("utility") }
+            .filter {
+                val key = it.key!!
+                key.isNotBlank() && key.contains("#") && !key.contains("visible") && !key.contains("utility")
+            }
             .filter { it.value!!.toInt() > 0 }
 
         logger.info("Applying ${advancements.size} advancements for $playerName")

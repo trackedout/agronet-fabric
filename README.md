@@ -6,10 +6,10 @@ This runs on the [Tracked Out](https://trackedout.org) network.
 
 ### Usage
 
-Start a local Minecraft server on port 25575. You may have to edit ./run/eula.txt and set `eula=true` when running this for the first time.
+Start a local Minecraft server on port 25575. You may have to edit ./mc-1_20_1/run/eula.txt and set `eula=true` when running this for the first time.
 
 ```bash
-./gradlew runServer
+./gradlew :mc-1_20_1:runServer
 ```
 
 ### Changelog

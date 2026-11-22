@@ -124,7 +124,7 @@ fun replaceFilesInZip(zipPath: String, runType: String) {
     logger.info("Modified zip file created at: $zipPath")
 }
 
-internal fun applyDatapackReplacements(runTypeSlug: String) {
+fun applyDatapackReplacements(runTypeSlug: String) {
     val runType = runTypeSlug.lowercase()
     logger.info("Preparing datapack for run type: $runType")
 

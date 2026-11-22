@@ -1,6 +1,5 @@
 package org.trackedout
 
-import com.google.common.collect.Maps
 import org.trackedout.client.models.Event
 import org.trackedout.data.BrillianceCard
 import org.trackedout.data.CatalogStore
@@ -71,7 +70,7 @@ data object RunContext {
     // False for a league that is not Decked Out: it has no cards, so its players get no deck
     fun runHasCatalog(): Boolean = runLeague?.let { catalogStore.hasCatalog(it) } ?: false
 
-    private val playerContextMap: ConcurrentMap<String, PlayerContext> = Maps.newConcurrentMap()
+    private val playerContextMap: ConcurrentMap<String, PlayerContext> = ConcurrentHashMap()
 
     // Tracks how many of each dungeon item was given to a player on join
     private val itemsGivenOnJoin = ConcurrentHashMap<String, MutableMap<String, Int>>()

@@ -126,7 +126,7 @@ class TaskManagement(
                                 val datapackVersion = server.scoreboard.getPlayerScore("\$dungeon", datapackVersionScoreboard)?.score?.toString() ?: "unknown"
                                 logger.info("Datapack version: $datapackVersion")
 
-                                notifyPreparationComplete(task.targetPlayer, claim.metadata.plus("datapack-version" to datapackVersion))
+                                notifyPreparationComplete(task.targetPlayer, claim.metadata.orEmpty().plus("datapack-version" to datapackVersion))
                             }
 
                             server.reloadServer()

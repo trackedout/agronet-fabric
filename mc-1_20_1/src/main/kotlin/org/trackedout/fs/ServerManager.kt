@@ -3,8 +3,10 @@ package org.trackedout.fs
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.command.CommandOutput
 import net.minecraft.text.Text
+import org.slf4j.LoggerFactory
 import org.trackedout.RunContext.serverName
 
+private val logger = LoggerFactory.getLogger("Agronet")
 private val SANDBOX_SLOT = Regex("^s4\\d\\d$")
 
 /**

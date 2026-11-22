@@ -58,7 +58,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Artifacts
-          path: build/libs/
+          path: '*/build/libs/'
 
       - name: release-tag
         uses: softprops/action-gh-release@v2
@@ -66,7 +66,7 @@ jobs:
         with:
           make_latest: true
           files: |
-            build/libs/agronet-*
+            */build/libs/agronet-*
             LICENSE
 
       - name: release-latest
@@ -76,7 +76,7 @@ jobs:
           make_latest: true
           tag_name: latest
           files: |
-            build/libs/agronet-*
+            */build/libs/agronet-*
             LICENSE
 
   trigger-citadel-build:

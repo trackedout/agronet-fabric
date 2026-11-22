@@ -4,26 +4,33 @@ A Fabric mod (Kotlin/Gradle) that runs on Decked Out 2 dungeon instances on the 
 
 ## Project Structure
 
+Three Gradle modules. `core` holds what needs no Minecraft, each `mc-*` module adapts it to one Minecraft version and builds that version's mod jar. Core's classes are copied into the jar, so `core` is never deployed on its own. Future versions (for example the 1.21.8 module for sandbox worlds, or 26.x for Decked Out 3) are further `mc-*` modules. The Gradle version-specific properties (Minecraft, Yarn, Fabric API) are in each module's `gradle.properties`.
+
 ```
-src/main/kotlin/org/trackedout/
-├── Agronet.kt                  # Mod entry point (ModInitializer), registers all commands/events
-├── EventHandlers.kt            # Event handler utilities
-├── EventsApiWithContext.kt     # Wrapper around EventsApi with server context
-├── Extensions.kt               # Player/command source extension functions
+core/src/main/kotlin/org/trackedout/
 ├── RunContext.kt               # Global run state (serverName, dungeonType, gameStarted, etc.)
+├── EventsApiWithContext.kt     # Wrapper around EventsApi with server context
+├── cards/                      # Card planning and ops (no Minecraft types)
+├── data/                       # Catalogs, league registry, card and scoreboard data classes
+├── rewrite/                    # Block rewrite rules and engine
+├── fs/                         # Datapack zip rewriting
+└── client/                     # Generated API client (dunga-dunga REST API), see core/openapi-config.yaml
+
+mc-1_20_1/src/main/kotlin/org/trackedout/
+├── Agronet.kt                  # Mod entry point (ModInitializer), registers all commands/events
+├── Extensions.kt               # Player/command source extension functions
 ├── TaskManagement.kt           # Polls and executes tasks from dunga-dunga API
 ├── actions/                    # Deck/inventory actions (give/take shulker, dungeon items)
 ├── commands/                   # Slash commands (/log-event, /card-bought, /card-played, etc.)
-├── data/                       # Data classes (cards, scoreboards, run types, Brilliance JSON)
 ├── listeners/                  # Event listeners (player connect, crafting, inventory interaction)
-├── mixin/                      # Mixin stubs (Kotlin, delegates to listeners)
 ├── scoreboard/                 # Score syncing with dunga-dunga
-├── client/                     # Generated API client (dunga-dunga REST API)
-└── fs/                         # Filesystem utilities (datapack, server manager)
-
-src/main/java/org/trackedout/mixin/
-└── CraftingScreenHandlerMixin.java  # Java mixin (required for Loom AP refmap generation)
+├── cards/CardOpExecutor.kt     # Runs card ops against the game
+└── fs/                         # Server manager (console commands, reload)
 ```
+
+The API client in `core/.../client` is generated: run `generate-models.sh` with `-o ./agronet-fabric/core/ -c ./agronet-fabric/core/openapi-config.yaml`.
+
+Put new code in `core` unless it touches `net.minecraft` or `net.fabricmc`. Declarations in `core` that the `mc-*` modules use must be public, and a value read from a core data class cannot be smart-cast in another module, so copy it to a local first.
 
 ## Build & Deploy
 
@@ -32,7 +39,7 @@ Build and deploy to dungeon servers (from `~/tracked-out/davybones`, not this di
 KUBECONTEXT=burn just build-mods
 ```
 
-This runs `copy-jars.sh --build` which builds agronet-fabric via `./gradlew build` and copies `build/libs/agronet-1.0.0.jar` to `server-resources/dungeon-dev/mods/`.
+This runs `copy-jars.sh --build` which builds agronet-fabric via `./gradlew build`. The 1.20.1 jar is `mc-1_20_1/build/libs/agronet-1.0.0.jar`.
 
 Unlike Citadel (which hot-reloads via plugman), agronet is a Fabric mod — deploying requires restarting the dungeon pod. There is no reload command. After `build-mods`, sync configs and restart pods:
 ```bash
@@ -68,20 +75,20 @@ Player lifecycle on the dungeon:
 
 Start a local Minecraft server with the mod loaded:
 ```bash
-./gradlew runServer
+./gradlew :mc-1_20_1:runServer
 ```
 
-The server runs on port 25565. The `run/` directory contains server config. EULA is already accepted.
+The server runs on port 25565. The `mc-1_20_1/run/` directory contains server config. EULA is already accepted.
 
 To simulate a dungeon server that the API recognizes, set `SERVER_NAME`:
 ```bash
-SERVER_NAME=dungeon-1 ./gradlew runServer
+SERVER_NAME=dungeon-1 ./gradlew :mc-1_20_1:runServer
 ```
 This registers as `d801` and sends `server-online` events the API will recognize.
 
 ### Server Properties for Local Dev
 
-Edit `run/server.properties` to enable offline-mode players and command blocks:
+Edit `mc-1_20_1/run/server.properties` to enable offline-mode players and command blocks:
 ```properties
 online-mode=false
 enable-command-block=true
@@ -152,15 +159,15 @@ just mongo-port-forward                       # Port-forward to MongoDB
 
 ## Mixins
 
-Mixins must be written in Java (not Kotlin) in `src/main/java/org/trackedout/mixin/`. Loom's annotation processor only generates the refmap for Java sources. Kotlin mixins will compile but fail at runtime with "No refMap loaded".
+Mixins must be written in Java (not Kotlin) in `mc-1_20_1/src/main/java/org/trackedout/mixin/`. Loom's annotation processor only generates the refmap for Java sources. Kotlin mixins will compile but fail at runtime with "No refMap loaded".
 
-Register mixins in `src/main/resources/agronet.mixins.json`. The refmap is `agronet.refmap.json`, generated at build time.
+Register mixins in `mc-1_20_1/src/main/resources/agronet.mixins.json`. The refmap is `agronet.refmap.json`, generated at build time.
 
 Pattern: Java mixin captures the hook, delegates to a Kotlin singleton listener (e.g. `CraftingScreenHandlerMixin.java` → `CraftingListener.kt`).
 
 ## Card catalog
 
-Cards come from the dunga-dunga catalog API (`GET /v1/catalog/<league>`), never from bundled JSON. `CatalogStore` (`data/CatalogStore.kt`, held in `RunContext.catalogStore`) caches one `LeagueCatalog` per league slug and retries failed fetches (`Retry.kt`). It preloads this world's leagues at startup (`LEAGUE_SLUG` on sandboxes, otherwise the leagues of `WORLD_SLUG` from `LeagueRegistry`) and refetches the run's league when a run starts. `RunContext.catalog()` is the run's league during a run, otherwise the world's leagues, and throws `CatalogUnavailableException` when they disagree on their cards. When a catalog cannot be loaded the run does not start and card commands refuse; there is no fallback. `rewrite-blocks` takes `league=<slug>` to name a league explicitly. Only `scoreboards.json` is still bundled (from Brilliance, for the `totals` objectives).
+Cards come from the dunga-dunga catalog API (`GET /v1/catalog/<league>`), never from bundled JSON. `CatalogStore` (`data/CatalogStore.kt`, held in `RunContext.catalogStore`) caches one `LeagueCatalog` per league slug and retries failed fetches (`Retry.kt`). It preloads this world's leagues at startup (`LEAGUE_SLUG` on sandboxes, otherwise the leagues of `WORLD_SLUG` from `LeagueRegistry`) and refetches the run's league when a run starts. `RunContext.catalog()` is the run's league during a run, otherwise the world's leagues, and throws `CatalogUnavailableException` when they disagree on their cards. When a catalog cannot be loaded the run does not start and card commands refuse; there is no fallback. A league that has no catalog at all (the API answers 404, as for a world that is not Decked Out) is not an error: the run starts without a deck, `prepare-for-player` reports ready when the server has no `do2:version` function, and card commands still refuse. `rewrite-blocks` takes `league=<slug>` to name a league explicitly. Only `scoreboards.json` is still bundled (from Brilliance, for the `totals` objectives).
 
 Tests build cards from `src/test/resources/catalog/do2-s2-comp.json` (cards of the real `do2-s2-comp` document, in the authored key order).
 
