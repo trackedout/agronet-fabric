@@ -4,12 +4,20 @@ A Fabric mod (Kotlin/Gradle) that runs on Decked Out 2 dungeon instances on the 
 
 ## Project Structure
 
-Three Gradle modules. `core` holds what needs no Minecraft, each `mc-*` module adapts it to one Minecraft version and builds that version's mod jar. Core's classes are copied into the jar, so `core` is never deployed on its own. `mc-1_21_8` (jar `agronet-1.21.8-1.0.0.jar`) is for the sandbox worlds that are not Decked Out and is still a skeleton that only logs on startup. Later versions, such as 26.x for Decked Out 3, are further `mc-*` modules. 26.x needs non-remapping Loom and Java 25, so it will probably be a separate Gradle build that includes `core`. Loom 1.11.8 and Gradle 8.14.3 build both existing modules. The Gradle version-specific properties (Minecraft, Yarn, Fabric API) are in each module's `gradle.properties`.
+Three Gradle modules. `core` holds what needs no Minecraft, each `mc-*` module adapts it to one Minecraft version and builds that version's mod jar. Core's classes are copied into the jar, so `core` is never deployed on its own. `mc-1_21_8` (jar `agronet-1.21.8-1.0.0.jar`) is for the worlds that are not Decked Out, such as Hungry Hermits: it has no decks or cards, and adds score blocks (see below). Later versions, such as 26.x for Decked Out 3, are further `mc-*` modules. 26.x needs non-remapping Loom and Java 25, so it will probably be a separate Gradle build that includes `core`. Loom 1.11.8 and Gradle 8.14.3 build both existing modules. The Gradle version-specific properties (Minecraft, Yarn, Fabric API) are in each module's `gradle.properties`.
 
 ```
 core/src/main/kotlin/org/trackedout/
 ├── RunContext.kt               # Global run state (serverName, dungeonType, gameStarted, etc.)
+├── AgronetEnvironment.kt       # The env vars the entrypoint sets (SERVER_NAME, DUNGA_API, WORLD_SLUG, ...)
+├── AgronetBootstrap.kt         # Start-up shared by every version: run context, leagues, catalogs
+├── ServerHeartbeat.kt          # server-online, player-seen and server-closing events
+├── GameEventLog.kt             # /log-event posting and the game-started/ended/won state
 ├── EventsApiWithContext.kt     # Wrapper around EventsApi with server context
+├── run/                        # Claim loading, score parsing and publishing
+├── tasks/                      # Task polling and handling (TaskHost and RunPreparation are per version)
+├── snapshot/                   # /create-snapshot (WorldSaver is per version)
+├── scoreblock/                 # Score block rules, engine, cooldown and tracked objectives
 ├── cards/                      # Card planning and ops (no Minecraft types)
 ├── data/                       # Catalogs, league registry, card and scoreboard data classes
 ├── rewrite/                    # Block rewrite rules and engine
@@ -29,6 +37,8 @@ mc-1_20_1/src/main/kotlin/org/trackedout/
 ```
 
 The API client in `core/.../client` is generated: run `generate-models.sh` with `-o ./agronet-fabric/core/ -c ./agronet-fabric/core/openapi-config.yaml`.
+
+`mc-1_21_8/src/main/kotlin/org/trackedout/` has the entry point (`Agronet.kt`), `PlayerSessions.kt` (join and leave), the commands, and `scoreblock/` (the Polymer block, its block entity and registration).
 
 Put new code in `core` unless it touches `net.minecraft` or `net.fabricmc`. Declarations in `core` that the `mc-*` modules use must be public, and a value read from a core data class cannot be smart-cast in another module, so copy it to a local first.
 
@@ -185,3 +195,18 @@ Tests build cards from `src/test/resources/catalog/do2-s2-comp.json` (cards of t
 - Events: `eventsApi.eventsPost(Event(name=..., player=..., x=..., y=..., z=..., count=..., metadata=...))`
 - Player messages: `player.sendMessage(message, Formatting.RED)` (extension from Extensions.kt)
 - Block names: `block.translationKey.removePrefix("block.minecraft.")`
+
+## Score blocks (1.21.8)
+
+A score block (`agronet:score_block`) changes a scoreboard value when it receives a redstone signal, so a world built only from vanilla redstone can keep scores without a datapack. It fires once on the rising edge of the signal, and not again while the signal stays on. It is a Polymer block, so a vanilla client sees a lodestone, and it needs the Polymer mod in the world spec.
+
+Its rule (`core/.../scoreblock/ScoreRule.kt`) is stored as JSON in the block entity's `rule` tag, so it travels with the world, copies and snapshots. The JSON field names are part of the world format. A rule has an objective, an operation (`add`, `remove`, `set`), an amount, a cooldown in ticks, whether it is tracked, and who it credits:
+- `claim-owner` (default): the player who queued the run
+- `run-players`: the owner and their party
+- `nearby-players`: players within `radius` blocks
+- `holder`: a named holder such as `$game`, stored in the scores collection under that name
+
+The block creates its objective when it first fires. A tracked objective (the default) is stored in dunga-dunga under the run's league each time the block fires, and again for every player who leaves. The tracked objectives are listed in `<world>/data/agronet-tracked-objectives.json`. A sandbox has no run, so there the scoreboard changes but nothing is stored.
+
+Editors configure blocks with `/score-block` while looking at one: `give`, `show`, `test` (fires it, ignoring the cooldown), and `set objective|amount|operation|target|radius|holder|cooldown|track <value>`. Anyone on a sandbox slot (s4xx, where the allowlist already limits who joins) can use it, elsewhere it needs permission level 2. A rule can also be set with `/data merge block <pos> {rule:'<json>'}`.
+
