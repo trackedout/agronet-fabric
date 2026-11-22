@@ -44,19 +44,12 @@ Put new code in `core` unless it touches `net.minecraft` or `net.fabricmc`. Decl
 
 ## Build & Deploy
 
-Build and deploy to dungeon servers (from `~/tracked-out/davybones`, not this directory):
+Build and deploy to the burn dungeon servers (from `~/tracked-out/davybones`, not this directory):
 ```bash
-KUBECONTEXT=burn just build-mods
+KUBECONTEXT=burn just dev-agronet
 ```
 
-This runs `copy-jars.sh --build` which builds agronet-fabric via `./gradlew build`. The 1.20.1 jar is `mc-1_20_1/build/libs/agronet-1.0.0.jar`.
-
-Unlike Citadel (which hot-reloads via plugman), agronet is a Fabric mod — deploying requires restarting the dungeon pod. There is no reload command. After `build-mods`, sync configs and restart pods:
-```bash
-cd ~/tracked-out/davybones
-export KUBECONTEXT=burn
-just build-mods && just sync-configs && just terminate-dungeon-pods
-```
+This builds both modules (`just build-agronet`), uploads `mc-1_20_1/build/libs/agronet-1.0.0.jar` and `mc-1_21_8/build/libs/agronet-1.21.8-1.0.0.jar` to `dev-jars/` in the dev backups bucket (`just upload-agronet-dev`), and restarts the dungeon pods. Dev servers install the world spec's Agronet release asset and replace it with the `dev-jars/` file of the same name when that is newer, so builders, sandboxes and Fargate dungeons take the new jar on their next start. Unlike Citadel (which hot-reloads via plugman), agronet is a Fabric mod: there is no reload command. `just build-mods` and `just sync-configs` do not deploy Agronet, since no server reads its jar from `server-resources`.
 
 Wait for the dungeon pod to come back, then verify it started cleanly:
 ```bash
@@ -123,7 +116,7 @@ Local dev has limitations (no proxy routing, no dungeon map). For a full game te
 ```bash
 # 1. Deploy
 cd ~/tracked-out/davybones && export KUBECONTEXT=burn
-just build-mods && just sync-configs && just terminate-dungeon-pods
+just dev-agronet
 
 # 2. Wait for pod, then queue player (dungeon type must match the server's config)
 just queue-fake-player Nef do2-s2-comp
