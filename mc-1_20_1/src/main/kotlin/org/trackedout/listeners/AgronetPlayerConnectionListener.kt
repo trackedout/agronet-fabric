@@ -18,11 +18,12 @@ import org.trackedout.ServerHeartbeat
 import org.trackedout.RunContext.serverName
 import org.trackedout.actions.AddDeckToPlayerInventoryAction
 import org.trackedout.actions.ReturnDungeonItemsToDeckAction
-import org.trackedout.client.apis.ClaimApi
 import org.trackedout.client.apis.ScoreApi
-import org.trackedout.client.models.Claim
-import org.trackedout.client.models.Score
+import org.trackedout.run.AdvancementCriterion
+import org.trackedout.run.PlayerScores
+import org.trackedout.run.RunClaimLoader
 import org.trackedout.scoreboard.ScoreSyncer
+import org.trackedout.scoreboard.VanillaScoreboard
 import org.trackedout.sendMessage
 import org.trackedout.runType
 import org.trackedout.data.CatalogUnavailableException
@@ -30,15 +31,11 @@ import org.trackedout.data.LeagueRegistry
 
 val json = Json { ignoreUnknownKeys = true }
 
-private const val ADVANCEMENT_PREFIX = "advancement-"
-private const val LEADERBOARD_PREFIX = "leaderboard-"
-private const val INVENTORY_PREFIX = "do2.inventory."
-private const val PARTY_PLAYERS_KEY = "party-players"
 private const val RUN_TYPE_OBJECTIVE = "do2.utility.runType"
 
 class AgronetPlayerConnectionListener(
     private val scoreApi: ScoreApi,
-    private val claimApi: ClaimApi,
+    private val claimLoader: RunClaimLoader,
     private val eventsApi: EventsApiWithContext,
     private val heartbeat: ServerHeartbeat,
     private val addDeckToPlayerInventoryAction: AddDeckToPlayerInventoryAction,
@@ -67,7 +64,7 @@ class AgronetPlayerConnectionListener(
         var givePlayerTheirShulker = false
         try {
             if (!RunContext.initialized) {
-                initializeRunFromClaim(playerName)
+                claimLoader.load(playerName)
             } else {
                 logger.info("Run context is already initialized, skipping claim lookup for ${playerName}'s join event")
             }
@@ -90,25 +87,13 @@ class AgronetPlayerConnectionListener(
             )
             logger.info("Fetched ${scores.results?.size} scoreboards for $playerName in ${System.currentTimeMillis() - startTime}ms")
 
-            val results = scores.results!!
-            val scoreboards = results
-                .filter { isDungeonScoreboard(it.key!!) }
-
-            logger.info("Applying scoreboards: ${scoreboards.map { it.key to it.value }}")
+            val playerScores = PlayerScores(scores.results!!)
+            logger.info("Applying scoreboards: ${playerScores.scoreboards.map { it.key to it.value }}")
             startTime = System.currentTimeMillis()
-            scoreboards.forEach {
-                val objective = server.scoreboard.getObjective(it.key)
-                if (objective == null) {
-                    logger.warn("Skipping score '${it.key}' for $playerName: this server has no such objective")
-                    return@forEach
-                }
+            playerScores.applyTo(VanillaScoreboard(server.scoreboard), playerName)
+            logger.info("Finished processing ${playerScores.scoreboards.size} scoreboards for $playerName in ${System.currentTimeMillis() - startTime}ms")
 
-                val playerScore = server.scoreboard.getPlayerScore(playerName, objective)
-                playerScore.score = it.value!!.toInt()
-            }
-            logger.info("Finished processing ${scoreboards.size} scoreboards for $playerName in ${System.currentTimeMillis() - startTime}ms")
-
-            applyAdvancements(handler.player, results)
+            applyAdvancements(handler.player, playerScores.advancements)
 
         } catch (e: CatalogUnavailableException) {
             logger.error("Refusing to start the run for $playerName: ${e.message}", e)
@@ -139,44 +124,6 @@ class AgronetPlayerConnectionListener(
         logger.info("Finished handling join event for $playerName in ${System.currentTimeMillis() - joinEventStartTime}ms")
     }
 
-    // The run's claim belongs to the player who queued. Party members share it, so
-    // whoever joins first (owner or member) loads it for everyone in the party.
-    private fun initializeRunFromClaim(playerName: String) {
-        val claim = claimApi.claimsGet(
-            state = "acquired",
-            type = "dungeon",
-            claimant = serverName,
-        ).results?.firstOrNull { playerName in runPlayersOf(it) }
-
-        if (claim == null) {
-            logger.error("No matching claim found for $playerName")
-            return
-        }
-
-        val runPlayers = runPlayersOf(claim)
-        claim.metadata?.let { metadata -> runPlayers.forEach { RunContext.addPlayerContext(it, metadata) } }
-        claim.metadata?.get("run-id")?.let { RunContext.runId = it }
-        val league = claim.metadata.orEmpty().runType()
-        RunContext.catalogStore.refreshIfPresent(league)
-        RunContext.runLeague = league
-        RunContext.claimOwner = claim.player
-        RunContext.runPlayers = runPlayers
-        // TODO: Store deck-id - https://github.com/trackedout/agronet-fabric/issues/31
-        logger.info("Setting state of Claim ${claim.id} to 'in-use' (players: $runPlayers)")
-        claimApi.claimsIdPatch(claim.id!!, claim.copy(
-            id = null,
-            state = "in-use",
-            claimant = serverName,
-            metadata = claim.metadata.orEmpty() + RunContext.worldMetadata(),
-        ))
-        RunContext.initialized = true
-    }
-
-    private fun runPlayersOf(claim: Claim): Set<String> {
-        val partyPlayers = claim.metadata?.get(PARTY_PLAYERS_KEY).orEmpty().split(",").filter { it.isNotBlank() }
-        return setOfNotNull(claim.player) + partyPlayers
-    }
-
     private fun setRunTypeScore(server: MinecraftServer, playerName: String) {
         val runType = RunContext.playerContext(playerName).runType()
         val objective = server.scoreboard.getObjective(RUN_TYPE_OBJECTIVE)
@@ -189,79 +136,25 @@ class AgronetPlayerConnectionListener(
         logger.info("Set do2.utility.runType to ${playerScore.score} (${runType}) for $playerName")
     }
 
-    // A namespace also holds scores that are not dungeon scoreboards: advancements
-    // (applied separately), the shard balance and leaderboard copies (lobby side).
-    private fun isDungeonScoreboard(key: String): Boolean =
-        key.isNotBlank() &&
-            !key.startsWith(ADVANCEMENT_PREFIX) &&
-            !key.startsWith(LEADERBOARD_PREFIX) &&
-            !key.startsWith(INVENTORY_PREFIX)
-
-    private fun applyAdvancements(
-        player: ServerPlayerEntity,
-        results: List<Score>,
-    ) {
+    private fun applyAdvancements(player: ServerPlayerEntity, criteria: List<AdvancementCriterion>) {
         val startTime = System.currentTimeMillis()
         val tracker = player.advancementTracker
-
-        val playerName = player.entityName
         val server = player.server
 
-        val advancements = results
-            .filter { it.key!!.startsWith(ADVANCEMENT_PREFIX) }
-            .map { it.copy(key = it.key?.substring(ADVANCEMENT_PREFIX.length)) }
-            .filter {
-                val key = it.key!!
-                key.isNotBlank() && key.contains("#") && !key.contains("visible") && !key.contains("utility")
-            }
-            .filter { it.value!!.toInt() > 0 }
-
-        logger.info("Applying ${advancements.size} advancements for $playerName")
+        logger.info("Applying ${criteria.size} advancements for ${player.entityName}")
         server.gameRules.get(GameRules.ANNOUNCE_ADVANCEMENTS).set(false, server)
 
-        val advancementProgressMap = mutableMapOf<String, List<String>>()
-        advancements.forEach { score ->
-            val split = score.key!!.split("#")
-            var namespace = "do2"
-            var key = split[0]
-            var criterion = split[1]
-
-            if (split.size == 3) {
-                namespace = split[0]
-                key = split[1]
-                criterion = split[2]
-            }
-
-            val nsKey = "$namespace#$key"
-            advancementProgressMap[nsKey] = advancementProgressMap.getOrDefault(nsKey, listOf()) + criterion
-        }
-
-        advancements.forEach { score ->
-            val split = score.key!!.split("#")
-            var namespace = "do2"
-            var key = split[0]
-            var criterion = split[1]
-
-            if (split.size == 3) {
-                namespace = split[0]
-                key = split[1]
-                criterion = split[2]
-            }
-
-            server.advancementLoader.advancements.find { it.id.namespace == namespace && it.id.path == key }?.let { advancement ->
-                val obtained: Boolean? = tracker.getProgress(advancement).getCriterionProgress(criterion)?.isObtained
+        criteria.forEach { criterion ->
+            server.advancementLoader.advancements.find { it.id.namespace == criterion.namespace && it.id.path == criterion.path }?.let { advancement ->
+                val obtained: Boolean? = tracker.getProgress(advancement).getCriterionProgress(criterion.criterion)?.isObtained
                 if (obtained == null || !obtained) {
-                    tracker.grantCriterion(advancement, criterion)
-//                    logger.info("Granted Advancement progress $key (criterion: $criterion) to $playerName")
-//                    logger.info("Advancement: ${tracker.getProgress(advancement)}")
-                } else {
-//                    logger.info("$playerName already has advancement progress $key (criterion: $criterion)")
+                    tracker.grantCriterion(advancement, criterion.criterion)
                 }
             }
         }
 
         server.gameRules.get(GameRules.ANNOUNCE_ADVANCEMENTS).set(true, server)
-        logger.info("Finished processing ${advancements.size} advancements for $playerName in ${System.currentTimeMillis() - startTime}ms")
+        logger.info("Finished processing ${criteria.size} advancements for ${player.entityName} in ${System.currentTimeMillis() - startTime}ms")
     }
 
     override fun onPlayDisconnect(handler: ServerPlayNetworkHandler, server: MinecraftServer) {

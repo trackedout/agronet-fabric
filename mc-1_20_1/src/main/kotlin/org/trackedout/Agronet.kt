@@ -44,6 +44,8 @@ import org.trackedout.commands.SnapshotCommand
 import org.trackedout.fs.enforceEditGamerules
 import org.trackedout.listeners.AgronetPlayerConnectionListener
 import org.trackedout.listeners.CommandBlockOutputListener
+import org.trackedout.run.ApiClaimStore
+import org.trackedout.run.RunClaimLoader
 import org.trackedout.scoreboard.ScoreSyncer
 import redis.clients.jedis.Jedis
 import java.net.InetAddress
@@ -271,7 +273,7 @@ object Agronet : ModInitializer {
         }
 
         if (!serverName.startsWith("builders", ignoreCase = true)) {
-            val scoreListener = AgronetPlayerConnectionListener(scoreApi, claimApi, eventsApi, heartbeat, addDeckToPlayerInventoryAction, returnDungeonItemsToDeckAction, scoreSyncer)
+            val scoreListener = AgronetPlayerConnectionListener(scoreApi, RunClaimLoader(ApiClaimStore(claimApi), RunContext.catalogStore), eventsApi, heartbeat, addDeckToPlayerInventoryAction, returnDungeonItemsToDeckAction, scoreSyncer)
             ServerPlayConnectionEvents.JOIN.register(scoreListener)
             ServerPlayConnectionEvents.DISCONNECT.register(scoreListener)
             ResourceManagerHelper.get(ResourceType.SERVER_DATA).registerReloadListener(scoreListener)
