@@ -8,9 +8,6 @@ import net.minecraft.network.PacketByteBuf
 import net.minecraft.server.command.ServerCommandSource
 import net.minecraft.text.Text
 import net.minecraft.util.Formatting
-import org.trackedout.client.apis.TasksApi
-import org.trackedout.client.models.Task
-import org.trackedout.client.models.TasksIdPatchRequest
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 
@@ -48,18 +45,4 @@ fun ServerCommandSource.sendMessage(message: String, format: Formatting) {
 
 fun ItemStack.isDeckedOutShulker(): Boolean {
     return this.item.name == Items.CYAN_SHULKER_BOX.name
-}
-
-fun Task.updateState(api: TasksApi, state: String) {
-    api.tasksIdPatch(this.id!!, TasksIdPatchRequest(state))
-}
-
-fun TasksApi.sendPlayerToLobby(playerName: String) {
-    this.tasksPost(
-        Task(
-            server = "lobby",
-            type = "bungee-message",
-            arguments = listOf("ConnectOther", playerName, "lobby"),
-        )
-    )
 }

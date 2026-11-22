@@ -46,6 +46,10 @@ import org.trackedout.listeners.AgronetPlayerConnectionListener
 import org.trackedout.listeners.CommandBlockOutputListener
 import org.trackedout.run.ApiClaimStore
 import org.trackedout.run.RunClaimLoader
+import org.trackedout.tasks.ApiTaskStore
+import org.trackedout.tasks.DatapackPreparation
+import org.trackedout.tasks.FabricTaskHost
+import org.trackedout.tasks.TaskRunner
 import org.trackedout.scoreboard.ScoreSyncer
 import redis.clients.jedis.Jedis
 import java.net.InetAddress
@@ -474,10 +478,16 @@ object Agronet : ModInitializer {
 
             server.enforceEditGamerules()
 
-            val taskManager = TaskManagement(serverName, tasksApi, eventsApi, claimApi)
+            val taskRunner = TaskRunner(
+                ApiTaskStore(tasksApi),
+                ApiClaimStore(claimApi),
+                { eventsApi.eventsPost(it) },
+                FabricTaskHost(server),
+                DatapackPreparation(server),
+            )
             threadPool.scheduleAtFixedRate({
                 try {
-                    taskManager.fetchAndExecuteTasks(server)
+                    taskRunner.fetchAndExecuteTasks()
                 } catch (e: Exception) {
                     e.printStackTrace()
                 }
