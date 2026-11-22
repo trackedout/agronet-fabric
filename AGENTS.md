@@ -32,7 +32,7 @@ Build and deploy to dungeon servers (from `~/tracked-out/davybones`, not this di
 KUBECONTEXT=burn just build-mods
 ```
 
-This runs `copy-jars.sh --build` which builds agronet-fabric via `./gradlew build` and copies `build/libs/agronet-1.0.0.jar` to `server-resources/mods/dungeon-dev/`.
+This runs `copy-jars.sh --build` which builds agronet-fabric via `./gradlew build` and copies `build/libs/agronet-1.0.0.jar` to `server-resources/dungeon-dev/mods/`.
 
 Unlike Citadel (which hot-reloads via plugman), agronet is a Fabric mod — deploying requires restarting the dungeon pod. There is no reload command. After `build-mods`, sync configs and restart pods:
 ```bash
