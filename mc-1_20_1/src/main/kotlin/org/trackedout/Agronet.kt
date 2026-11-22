@@ -27,22 +27,13 @@ import net.minecraft.server.network.ServerPlayNetworkHandler
 import net.minecraft.server.network.ServerPlayerEntity
 import net.minecraft.util.Formatting
 import net.minecraft.util.Identifier
-import okhttp3.OkHttpClient
 import org.slf4j.LoggerFactory
 import org.trackedout.RunContext.dungeonType
 import org.trackedout.RunContext.worldSlug
-import org.trackedout.RunContext.worldSnapshot
 import org.trackedout.RunContext.serverName
 import org.trackedout.actions.AddDeckToPlayerInventoryAction
 import org.trackedout.actions.RemoveDeckFromPlayerInventoryAction
 import org.trackedout.actions.ReturnDungeonItemsToDeckAction
-import org.trackedout.client.apis.CatalogApi
-import org.trackedout.client.apis.ClaimApi
-import org.trackedout.client.apis.EventsApi
-import org.trackedout.client.apis.InventoryApi
-import org.trackedout.client.apis.LeaguesApi
-import org.trackedout.client.apis.ScoreApi
-import org.trackedout.client.apis.TasksApi
 import org.trackedout.client.models.Event
 import org.trackedout.cards.CardFamily
 import org.trackedout.cards.CardPlans
@@ -51,9 +42,6 @@ import org.trackedout.commands.DoCardCommand
 import org.trackedout.commands.LogEventCommand
 import org.trackedout.commands.RewriteBlocksCommand
 import org.trackedout.commands.SnapshotCommand
-import org.trackedout.data.CatalogStore
-import org.trackedout.data.CatalogUnavailableException
-import org.trackedout.data.LeagueRegistry
 import org.trackedout.fs.enforceEditGamerules
 import org.trackedout.listeners.AgronetPlayerConnectionListener
 import org.trackedout.listeners.CommandBlockOutputListener
@@ -65,7 +53,6 @@ import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.toJavaDuration
 
 const val RECEIVED_SHULKER = "do2.received_shulker"
 
@@ -83,18 +70,9 @@ object Agronet : ModInitializer {
         // However, some things (like resources) may still be uninitialized.
         // Proceed with mild caution.
 
-        serverName = getEnvOrDefault("SERVER_NAME", InetAddress.getLocalHost().hostName)
-        if (serverName.contains("dungeon-")) {
-            // dungeon-1  -> d801
-            // dungeon-14 -> d814
-            val dungeonId = serverName.replace("dungeon-", "")
-            serverName = "d8${dungeonId.padStart(2, '0')}"
-        }
-
-        val dungaAPIPath = getEnvOrDefault("DUNGA_API", "http://localhost:3000/v1")
-        dungeonType = getEnvOrDefault("DUNGEON_TYPE", "default")
-        worldSlug = getEnvOrDefault("WORLD_SLUG", "").ifEmpty { null }
-        worldSnapshot = getEnvOrDefault("WORLD_SNAPSHOT", "").ifEmpty { null }
+        val environment = AgronetEnvironment()
+        val apis = ApiClients(environment.dungaApiPath)
+        AgronetBootstrap(environment, apis).initialize()
 
         val modernResourcePackUrl by lazy {
             // Set from the world's spec by the entrypoint; a world without a resource pack has none to send
@@ -107,72 +85,11 @@ object Agronet : ModInitializer {
             )
         }
 
-        logger.info("Agronet server name: $serverName (run ID: ${runContext.runId})")
-        logger.info("Dunga-dunga API path: $dungaAPIPath")
-        logWorldInfo()
-
-        val eventsApi = EventsApiWithContext(
-            EventsApi(
-                basePath = dungaAPIPath,
-                client = OkHttpClient.Builder()
-                    .connectTimeout(5.seconds.toJavaDuration())
-                    .callTimeout(30.seconds.toJavaDuration())
-                    .build()
-            ),
-            serverName,
-        )
-
-        val inventoryApi = InventoryApi(
-            basePath = dungaAPIPath,
-            client = OkHttpClient.Builder()
-                .connectTimeout(5.seconds.toJavaDuration())
-                .callTimeout(30.seconds.toJavaDuration())
-                .build()
-        )
-
-        val tasksApi = TasksApi(
-            basePath = dungaAPIPath,
-            client = OkHttpClient.Builder()
-                .connectTimeout(5.seconds.toJavaDuration())
-                .callTimeout(30.seconds.toJavaDuration())
-                .build()
-        )
-
-        val scoreApi = ScoreApi(
-            basePath = dungaAPIPath,
-            client = OkHttpClient.Builder()
-                .connectTimeout(5.seconds.toJavaDuration())
-                .callTimeout(30.seconds.toJavaDuration())
-                .build()
-        )
-
-        val claimApi = ClaimApi(
-            basePath = dungaAPIPath,
-            client = OkHttpClient.Builder()
-                .connectTimeout(5.seconds.toJavaDuration())
-                .callTimeout(30.seconds.toJavaDuration())
-                .build()
-        )
-
-        val leaguesApi = LeaguesApi(
-            basePath = dungaAPIPath,
-            client = OkHttpClient.Builder()
-                .connectTimeout(5.seconds.toJavaDuration())
-                .callTimeout(30.seconds.toJavaDuration())
-                .build()
-        )
-
-        val catalogApi = CatalogApi(
-            basePath = dungaAPIPath,
-            client = OkHttpClient.Builder()
-                .connectTimeout(5.seconds.toJavaDuration())
-                .callTimeout(30.seconds.toJavaDuration())
-                .build()
-        )
-
-        LeagueRegistry.leaguesApi = leaguesApi
-        RunContext.catalogStore = CatalogStore(catalogApi::catalogSlugGet, ::worldLeagueSlugs)
-        preloadCatalogs()
+        val eventsApi = EventsApiWithContext(apis.events, serverName)
+        val inventoryApi = apis.inventory
+        val tasksApi = apis.tasks
+        val scoreApi = apis.scores
+        val claimApi = apis.claims
 
         val addDeckToPlayerInventoryAction = AddDeckToPlayerInventoryAction(eventsApi, inventoryApi)
         val removeDeckFromPlayerInventoryAction = RemoveDeckFromPlayerInventoryAction()
@@ -232,7 +149,7 @@ object Agronet : ModInitializer {
             )
         }
 
-        val snapshotCommand = SnapshotCommand(serverName, worldSlug ?: getEnvOrDefault("LEAGUE_SLUG", ""))
+        val snapshotCommand = SnapshotCommand(serverName, environment.worldSlug ?: environment.leagueSlug.orEmpty())
 
         CommandRegistrationCallback.EVENT.register { dispatcher, _, _ ->
             dispatcher.register(
@@ -714,46 +631,6 @@ object Agronet : ModInitializer {
         logger.info("[AGRONET]: [redis-message]: $message")
         commandSource.sendMessage(message, Formatting.GRAY)
         return numRecipients
-    }
-
-    // A sandbox plays its one league, otherwise the leagues that share this server's world
-    private fun worldLeagueSlugs(): List<String> {
-        getEnvOrDefault("LEAGUE_SLUG", "").ifEmpty { null }?.let { return listOf(it) }
-        val world = worldSlug ?: return emptyList()
-        if (LeagueRegistry.slugsInWorld(world).isEmpty()) {
-            refreshLeagues()
-        }
-        return LeagueRegistry.slugsInWorld(world)
-    }
-
-    private fun refreshLeagues() {
-        try {
-            LeagueRegistry.refresh()
-        } catch (e: Exception) {
-            throw CatalogUnavailableException("Leagues could not be loaded: ${e.message}", e)
-        }
-    }
-
-    // Failures are logged here and retried when a run starts or a card command needs the catalog
-    private fun preloadCatalogs() {
-        try {
-            refreshLeagues()
-        } catch (e: CatalogUnavailableException) {
-            logger.error("League registry preload failed: ${e.message}", e)
-        }
-        try {
-            RunContext.catalogStore.preloadWorld()
-        } catch (e: CatalogUnavailableException) {
-            logger.error("Catalog preload failed, cards stay unavailable until a run or a command loads them: ${e.message}", e)
-        }
-    }
-
-    private fun logWorldInfo() {
-        if (worldSlug == null || worldSnapshot == null) {
-            logger.info("WORLD_SLUG / WORLD_SNAPSHOT not fully set (world: $worldSlug, snapshot: $worldSnapshot), omitting missing keys from run metadata")
-        } else {
-            logger.info("World: $worldSlug, snapshot: $worldSnapshot")
-        }
     }
 
     private fun getEnvOrDefault(key: String, default: String): String {
