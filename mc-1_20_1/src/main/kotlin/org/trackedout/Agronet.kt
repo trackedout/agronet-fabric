@@ -28,7 +28,6 @@ import net.minecraft.server.network.ServerPlayerEntity
 import net.minecraft.util.Formatting
 import net.minecraft.util.Identifier
 import org.slf4j.LoggerFactory
-import org.trackedout.RunContext.dungeonType
 import org.trackedout.RunContext.worldSlug
 import org.trackedout.RunContext.serverName
 import org.trackedout.actions.AddDeckToPlayerInventoryAction
@@ -59,8 +58,7 @@ const val RECEIVED_SHULKER = "do2.received_shulker"
 object Agronet : ModInitializer {
     private val logger = LoggerFactory.getLogger("Agronet")
     private val threadPool = Executors.newScheduledThreadPool(2)
-    private var activePlayers: List<String> = emptyList()
-    private var allPlayers: List<String> = emptyList()
+    private val roster = PlayerRoster()
 
     private val runContext = RunContext
 
@@ -90,6 +88,12 @@ object Agronet : ModInitializer {
         val tasksApi = apis.tasks
         val scoreApi = apis.scores
         val claimApi = apis.claims
+
+        val heartbeat = ServerHeartbeat(
+            postEvent = { eventsApi.eventsPost(it) },
+            async = { runAsyncTask { it() } },
+            roster = roster,
+        )
 
         val addDeckToPlayerInventoryAction = AddDeckToPlayerInventoryAction(eventsApi, inventoryApi)
         val removeDeckFromPlayerInventoryAction = RemoveDeckFromPlayerInventoryAction()
@@ -263,14 +267,11 @@ object Agronet : ModInitializer {
                 .map { player -> player.gameProfile.name }
                 .toList()
 
-            sendServerOnlineEvent(eventsApi, playerListAfterJoin)
-            allPlayers.forEach {
-                sendPlayerSeenEvent(eventsApi, serverName, it)
-            }
+            heartbeat.onPlayerJoined(playerListAfterJoin)
         }
 
         if (!serverName.startsWith("builders", ignoreCase = true)) {
-            val scoreListener = AgronetPlayerConnectionListener(scoreApi, claimApi, eventsApi, addDeckToPlayerInventoryAction, returnDungeonItemsToDeckAction, scoreSyncer)
+            val scoreListener = AgronetPlayerConnectionListener(scoreApi, claimApi, eventsApi, heartbeat, addDeckToPlayerInventoryAction, returnDungeonItemsToDeckAction, scoreSyncer)
             ServerPlayConnectionEvents.JOIN.register(scoreListener)
             ServerPlayConnectionEvents.DISCONNECT.register(scoreListener)
             ResourceManagerHelper.get(ResourceType.SERVER_DATA).registerReloadListener(scoreListener)
@@ -409,24 +410,15 @@ object Agronet : ModInitializer {
         }
 
         ServerTickEvents.START_SERVER_TICK.register {
-            allPlayers = it.playerManager.playerList
-                .map { player -> player.gameProfile.name }
-                .toList()
-
-            activePlayers = it.playerManager.playerList
-                .filter { player -> !player.commandTags.contains("do2.spectating") }
-                .map { player -> player.gameProfile.name }
-                .toList()
+            roster.update(
+                all = it.playerManager.playerList.map { player -> player.gameProfile.name },
+                active = it.playerManager.playerList
+                    .filter { player -> !player.commandTags.contains("do2.spectating") }
+                    .map { player -> player.gameProfile.name },
+            )
         }
 
-        sendServerOnlineEvent(eventsApi, activePlayers)
-        threadPool.scheduleAtFixedRate({
-            sendServerOnlineEvent(eventsApi, activePlayers)
-
-            activePlayers.forEach {
-                sendPlayerSeenEvent(eventsApi, serverName, it)
-            }
-        }, 5, 15, TimeUnit.SECONDS)
+        heartbeat.start(threadPool)
 
         ServerLivingEntityEvents.ALLOW_DEATH.register { entity, _, _ ->
             if (entity is ServerPlayerEntity && RunContext.gameWon) {
@@ -495,20 +487,7 @@ object Agronet : ModInitializer {
 
             threadPool.shutdown()
 
-            try {
-                eventsApi.eventsPost(
-                    Event(
-                        name = "server-closing",
-                        player = "server",
-                        x = 0.0,
-                        y = 0.0,
-                        z = 0.0,
-                        count = 1,
-                    )
-                )
-            } catch (e: Exception) {
-                logger.error("Failed to send 'server-closing' event: ${e.message}")
-            }
+            heartbeat.sendServerClosing()
         }
 
         logger.info("Agronet online. Flee with extra flee!")
@@ -544,49 +523,6 @@ object Agronet : ModInitializer {
                 bungeeCordMessage("ConnectOther", player.gameProfile.name, "lobby")
             )
         )
-    }
-
-    fun sendServerOnlineEvent(eventsApi: EventsApiWithContext, playerList: List<String>) {
-        runAsyncTask {
-            try {
-                logger.info("Sending server-online event (with player count: ${activePlayers.size})")
-                eventsApi.eventsPost(
-                    Event(
-                        name = "server-online",
-                        player = "server",
-                        x = 0.0,
-                        y = 0.0,
-                        z = 0.0,
-                        count = playerList.size,
-                        metadata = mapOf(
-                            "dungeon-type" to dungeonType,
-                        ),
-                    )
-                )
-            } catch (e: Exception) {
-                logger.error("Failed to send 'server-online' event: ${e.message}")
-            }
-        }
-    }
-
-    private fun sendPlayerSeenEvent(eventsApi: EventsApiWithContext, serverName: String, playerName: String) {
-        runAsyncTask {
-            try {
-                eventsApi.eventsPost(
-                    Event(
-                        name = "player-seen",
-                        player = playerName,
-                        server = serverName,
-                        x = 0.0,
-                        y = 0.0,
-                        z = 0.0,
-                        count = 1,
-                    )
-                )
-            } catch (e: Exception) {
-                logger.error("Failed to send 'player-seen' event: ${e.message}")
-            }
-        }
     }
 
     private fun sendRedisMessage(commandSource: ServerCommandSource, redisChannel: String, redisMessage: String): Long {
