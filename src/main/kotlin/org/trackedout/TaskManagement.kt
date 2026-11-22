@@ -50,6 +50,18 @@ class TaskManagement(
         }
     }
 
+    private fun notifyPreparationComplete(player: String?, metadata: Map<String, String>?) {
+        logger.info("Notifying Dunga Dunga that preparation is complete for $player")
+        eventsApi.eventsPost(
+            Event(
+                server = RunContext.serverName,
+                name = "preparation-complete",
+                player = player,
+                metadata = metadata,
+            )
+        )
+    }
+
     private fun handleTask(task: Task, server: MinecraftServer) {
         when (task.type) {
             "shutdown-server-if-empty" -> {
@@ -88,6 +100,12 @@ class TaskManagement(
                         logger.info("Claim: $claim")
 
                         claim.metadata?.runType()?.let { runType ->
+                            if (!server.hasDeckedOutDatapack()) {
+                                logger.info("No Decked Out datapack on this server, there is nothing to prepare for ${task.targetPlayer}")
+                                notifyPreparationComplete(task.targetPlayer, claim.metadata)
+                                return
+                            }
+
                             applyDatapackReplacements(runType)
                             server.dataPackManager.names.forEach {
                                 logger.info("Noting presence of datapack: $it (enabled: ${server.dataPackManager.enabledNames.contains(it)})")
@@ -108,15 +126,7 @@ class TaskManagement(
                                 val datapackVersion = server.scoreboard.getPlayerScore("\$dungeon", datapackVersionScoreboard)?.score?.toString() ?: "unknown"
                                 logger.info("Datapack version: $datapackVersion")
 
-                                logger.info("Notifying Dunga Dunga that preparation is complete for ${task.targetPlayer}")
-                                eventsApi.eventsPost(
-                                    Event(
-                                        server = RunContext.serverName,
-                                        name = "preparation-complete",
-                                        player = task.targetPlayer,
-                                        metadata = claim.metadata.plus("datapack-version" to datapackVersion),
-                                    )
-                                )
+                                notifyPreparationComplete(task.targetPlayer, claim.metadata.plus("datapack-version" to datapackVersion))
                             }
 
                             server.reloadServer()
@@ -155,3 +165,8 @@ class TaskManagement(
         }
     }
 }
+
+// Worlds that do not play Decked Out have no datapack to prepare, so the check is on the function
+// that the preparation relies on rather than on the datapack's file name
+private fun MinecraftServer.hasDeckedOutDatapack(): Boolean =
+    commandFunctionManager.getFunction(Identifier("do2", "version")).isPresent

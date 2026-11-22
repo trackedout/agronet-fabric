@@ -34,6 +34,7 @@ private const val ADVANCEMENT_PREFIX = "advancement-"
 private const val LEADERBOARD_PREFIX = "leaderboard-"
 private const val INVENTORY_PREFIX = "do2.inventory."
 private const val PARTY_PLAYERS_KEY = "party-players"
+private const val RUN_TYPE_OBJECTIVE = "do2.utility.runType"
 
 class AgronetPlayerConnectionListener(
     private val scoreApi: ScoreApi,
@@ -72,7 +73,7 @@ class AgronetPlayerConnectionListener(
 
             if (RunContext.isRunPlayer(playerName)) {
                 setRunTypeScore(server, playerName)
-                givePlayerTheirShulker = RunContext.takeDeckHandout(playerName)
+                givePlayerTheirShulker = RunContext.runHasCatalog() && RunContext.takeDeckHandout(playerName)
             } else if (!RunContext.initialized) {
                 handler.player.sendMessage("No matching claim found for your run, contact a moderator (unless you are spectating)", Formatting.RED)
             }
@@ -154,7 +155,7 @@ class AgronetPlayerConnectionListener(
         claim.metadata?.let { metadata -> runPlayers.forEach { RunContext.addPlayerContext(it, metadata) } }
         claim.metadata?.get("run-id")?.let { RunContext.runId = it }
         val league = claim.metadata.orEmpty().runType()
-        RunContext.catalogStore.refresh(league)
+        RunContext.catalogStore.refreshIfPresent(league)
         RunContext.runLeague = league
         RunContext.claimOwner = claim.player
         RunContext.runPlayers = runPlayers
@@ -176,7 +177,11 @@ class AgronetPlayerConnectionListener(
 
     private fun setRunTypeScore(server: MinecraftServer, playerName: String) {
         val runType = RunContext.playerContext(playerName).runType()
-        val objective = server.scoreboard.getObjective("do2.utility.runType")
+        val objective = server.scoreboard.getObjective(RUN_TYPE_OBJECTIVE)
+        if (objective == null) {
+            logger.info("No $RUN_TYPE_OBJECTIVE objective on this server, not setting the run type of $playerName")
+            return
+        }
         val playerScore = server.scoreboard.getPlayerScore(playerName, objective)
         playerScore.score = LeagueRegistry.getRunTypeIdForSlug(runType)
         logger.info("Set do2.utility.runType to ${playerScore.score} (${runType}) for $playerName")

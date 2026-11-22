@@ -68,6 +68,9 @@ data object RunContext {
     // The run's league during a run, otherwise the world's leagues
     fun catalog(): LeagueCatalog = runLeague?.let { catalogStore.get(it) } ?: catalogStore.forWorld()
 
+    // False for a league that is not Decked Out: it has no cards, so its players get no deck
+    fun runHasCatalog(): Boolean = runLeague?.let { catalogStore.hasCatalog(it) } ?: false
+
     private val playerContextMap: ConcurrentMap<String, PlayerContext> = Maps.newConcurrentMap()
 
     // Tracks how many of each dungeon item was given to a player on join

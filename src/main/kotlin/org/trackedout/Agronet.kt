@@ -97,10 +97,8 @@ object Agronet : ModInitializer {
         worldSnapshot = getEnvOrDefault("WORLD_SNAPSHOT", "").ifEmpty { null }
 
         val modernResourcePackUrl by lazy {
-            getEnvOrDefault(
-                "RESOURCE_PACK_MODERN",
-                "https://mc.trackedout.org/brilliance-pack-1.21.4.zip"
-            )
+            // Set from the world's spec by the entrypoint; a world without a resource pack has none to send
+            getEnvOrDefault("RESOURCE_PACK_MODERN", "")
         }
         val modernResourcePackChecksum by lazy {
             getEnvOrDefault(
@@ -410,6 +408,10 @@ object Agronet : ModInitializer {
             dispatcher.register(
                 literal("send-resource-pack")
                     .executes { context ->
+                        if (modernResourcePackUrl.isBlank()) {
+                            logger.info("This world has no modern resource pack, not sending one")
+                            return@executes 0
+                        }
                         logger.info("Sending newer resource pack to player ${context.source.player?.gameProfile?.name ?: "unknown"}")
                         context.source.player?.sendResourcePackUrl(
                             modernResourcePackUrl,
@@ -468,7 +470,7 @@ object Agronet : ModInitializer {
 
                     // Check if player is alive and fully spawned
                     if (!player.isRemoved && player.isAlive) {
-                        if (protocolMap[uuid] != null && protocolMap[uuid]!! > 769) {
+                        if (modernResourcePackUrl.isNotBlank() && protocolMap[uuid] != null && protocolMap[uuid]!! > 769) {
                             logger.info("Sending 1.21.4 resource pack to player ${player.gameProfile.name} (UUID: $uuid)")
                             player.sendResourcePackUrl(
                                 modernResourcePackUrl,

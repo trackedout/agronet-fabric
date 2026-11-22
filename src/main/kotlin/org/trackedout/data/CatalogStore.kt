@@ -1,8 +1,11 @@
 package org.trackedout.data
 
 import org.slf4j.LoggerFactory
+import org.trackedout.client.infrastructure.ClientException
 import org.trackedout.client.models.Catalog
 import java.util.concurrent.ConcurrentHashMap
+
+private const val HTTP_NOT_FOUND = 404
 
 class CatalogUnavailableException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
 
@@ -20,11 +23,19 @@ class CatalogStore(
 
     fun get(slug: String): LeagueCatalog = catalogs[slug] ?: refresh(slug)
 
-    fun refresh(slug: String): LeagueCatalog {
-        val document = try {
-            retrying("load catalog $slug", logger, delayMillis = retryDelayMillis) { fetch(slug) }
-        } catch (e: Exception) {
-            throw CatalogUnavailableException("Catalog $slug could not be loaded: ${e.message}", e)
+    /** True when the league's catalog has been loaded, which a league that is not Decked Out never has. */
+    fun hasCatalog(slug: String): Boolean = catalogs.containsKey(slug)
+
+    fun refresh(slug: String): LeagueCatalog =
+        refreshIfPresent(slug) ?: throw CatalogUnavailableException("League $slug has no catalog")
+
+    /** Returns null when the API has no catalog for the league. Any other failure throws [CatalogUnavailableException]. */
+    fun refreshIfPresent(slug: String): LeagueCatalog? {
+        val document = fetchDocument(slug)
+        if (document == null) {
+            catalogs.remove(slug)
+            logger.info("League $slug has no catalog")
+            return null
         }
         if (document.slug != slug) {
             throw CatalogUnavailableException("Asked for catalog $slug but received ${document.slug}")
@@ -39,9 +50,9 @@ class CatalogStore(
         return catalog
     }
 
-    /** Loads every league of this server's world, for startup. */
+    /** Loads the catalog of every league of this server's world that has one, for startup. */
     fun preloadWorld() {
-        requireWorldLeagues().forEach { refresh(it) }
+        requireWorldLeagues().forEach { refreshIfPresent(it) }
     }
 
     /** The catalog for code that runs without a run. Fails when the world's leagues disagree on their cards. */
@@ -53,6 +64,21 @@ class CatalogStore(
         }
         return world.first()
     }
+
+    private fun fetchDocument(slug: String): Catalog? =
+        try {
+            retrying("load catalog $slug", logger, delayMillis = retryDelayMillis) { fetchOrNullWhenAbsent(slug) }
+        } catch (e: Exception) {
+            throw CatalogUnavailableException("Catalog $slug could not be loaded: ${e.message}", e)
+        }
+
+    // A missing catalog is a definite answer, so it is not retried
+    private fun fetchOrNullWhenAbsent(slug: String): Catalog? =
+        try {
+            fetch(slug)
+        } catch (e: ClientException) {
+            if (e.statusCode == HTTP_NOT_FOUND) null else throw e
+        }
 
     private fun requireWorldLeagues(): List<String> =
         worldLeagueSlugs().ifEmpty {
