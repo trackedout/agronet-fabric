@@ -36,7 +36,7 @@ mc-1_20_1/src/main/kotlin/org/trackedout/
 └── fs/                         # Server manager (console commands, reload)
 ```
 
-The API client in `core/.../client` is generated: run `generate-models.sh` with `-o ./agronet-fabric/core/ -c ./agronet-fabric/core/openapi-config.yaml`.
+The API client in `core/.../client` is generated: run `../generate-models.sh` from `~/tracked-out` with the dunga-dunga API on localhost:3000. It writes into `core/` and reads `core/openapi-config.yaml` and `core/.openapi-generator-ignore`.
 
 `mc-1_21_8/src/main/kotlin/org/trackedout/` has the entry point (`Agronet.kt`), `PlayerSessions.kt` (join and leave), the commands, and `scoreblock/` (the Polymer block, its block entity and registration).
 
