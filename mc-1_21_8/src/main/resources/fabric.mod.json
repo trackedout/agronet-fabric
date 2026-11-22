@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "agronet",
+  "version": "${version}",
+  "name": "Agronet",
+  "description": "A Fabric mod that serves as proxy for in-game events of Tracked Out leagues that are not Decked Out and the dunga-dunga API server",
+  "authors": [
+    "4Ply"
+  ],
+  "license": "CC0-1.0",
+  "icon": "assets/agronet/icon.png",
+  "environment": "server",
+  "entrypoints": {
+    "main": [
+      {
+        "value": "org.trackedout.Agronet",
+        "adapter": "kotlin"
+      }
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.17.0",
+    "minecraft": "1.21.8",
+    "java": ">=21",
+    "fabric-api": "*",
+    "fabric-language-kotlin": "*"
+  }
+}

@@ -1,0 +1,90 @@
+// Minecraft 1.21.8: the sandbox worlds that are not Decked Out (Hungry Hermits, Metro Mayhem).
+// Core's classes are copied into this module's jar. The server's Fabric Language Kotlin provides Kotlin
+plugins {
+    id 'fabric-loom'
+    id 'org.jetbrains.kotlin.jvm'
+    id 'org.jetbrains.kotlin.plugin.serialization'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    mavenCentral()
+}
+
+loom {
+    mods {
+        "agronet" {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
+
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    modImplementation "net.fabricmc:fabric-language-kotlin:${project.fabric_kotlin_version}"
+
+    implementation project(':core')
+
+    include modImplementation("com.squareup.okhttp3:okhttp:${project.okhttp_version}")
+    include modImplementation("com.squareup.okhttp3:logging-interceptor:${project.okhttp_version}")
+    include modImplementation("com.squareup.moshi:moshi:${project.moshi_version}")
+    include modImplementation("com.squareup.moshi:moshi-kotlin:${project.moshi_version}")
+    include modImplementation("com.squareup.okio:okio-jvm:${project.okio_version}")
+    include modImplementation("org.jetbrains.kotlinx:kotlinx-serialization-json:${project.kotlinx_serialization_version}")
+
+    testImplementation "org.junit.jupiter:junit-jupiter-api:5.10.0"
+    testRuntimeOnly "org.junit.jupiter:junit-jupiter-engine:5.10.0"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher:1.10.0"
+}
+
+processResources {
+    inputs.property "version", project.version
+
+    filesMatching("fabric.mod.json") {
+        expand "version": project.version
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 21
+}
+
+tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).all {
+    kotlinOptions {
+        jvmTarget = 21
+    }
+}
+
+java {
+    withSourcesJar()
+
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
+jar {
+    from("../LICENSE") {
+        rename { "${it}_${project.base.archivesName.get()}" }
+    }
+
+    // Core has no Minecraft references, so its classes need no remapping
+    from project(':core').sourceSets.main.output
+}
+
+sourcesJar {
+    from project(':core').sourceSets.main.allSource
+}
+
+test {
+    useJUnitPlatform()
+}

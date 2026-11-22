@@ -4,7 +4,7 @@ A Fabric mod (Kotlin/Gradle) that runs on Decked Out 2 dungeon instances on the 
 
 ## Project Structure
 
-Three Gradle modules. `core` holds what needs no Minecraft, each `mc-*` module adapts it to one Minecraft version and builds that version's mod jar. Core's classes are copied into the jar, so `core` is never deployed on its own. Future versions (for example the 1.21.8 module for sandbox worlds, or 26.x for Decked Out 3) are further `mc-*` modules. The Gradle version-specific properties (Minecraft, Yarn, Fabric API) are in each module's `gradle.properties`.
+Three Gradle modules. `core` holds what needs no Minecraft, each `mc-*` module adapts it to one Minecraft version and builds that version's mod jar. Core's classes are copied into the jar, so `core` is never deployed on its own. `mc-1_21_8` (jar `agronet-1.21.8-1.0.0.jar`) is for the sandbox worlds that are not Decked Out and is still a skeleton that only logs on startup. Later versions, such as 26.x for Decked Out 3, are further `mc-*` modules. 26.x needs non-remapping Loom and Java 25, so it will probably be a separate Gradle build that includes `core`. Loom 1.11.8 and Gradle 8.14.3 build both existing modules. The Gradle version-specific properties (Minecraft, Yarn, Fabric API) are in each module's `gradle.properties`.
 
 ```
 core/src/main/kotlin/org/trackedout/
