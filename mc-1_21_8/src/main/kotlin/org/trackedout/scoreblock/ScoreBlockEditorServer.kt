@@ -12,6 +12,8 @@ import org.trackedout.isSandboxServer
 import org.trackedout.scoreblock.net.OpenScoreBlockEditor
 import org.trackedout.scoreblock.net.RequestScoreBlockEditor
 import org.trackedout.scoreblock.net.SaveScoreRule
+import org.trackedout.scoreblock.net.ScoreBlockActivity
+import org.trackedout.scoreblock.net.SetScoreBlockDebug
 import org.trackedout.scoreblock.net.TestScoreBlock
 
 private const val OPERATOR_PERMISSION_LEVEL = 2
@@ -24,10 +26,13 @@ private const val MAX_EDIT_DISTANCE_BLOCKS = 8.0
 object ScoreBlockEditorServer {
     fun register() {
         PayloadTypeRegistry.playS2C().register(OpenScoreBlockEditor.ID, OpenScoreBlockEditor.CODEC)
+        PayloadTypeRegistry.playS2C().register(ScoreBlockActivity.ID, ScoreBlockActivity.CODEC)
+        PayloadTypeRegistry.playC2S().register(SetScoreBlockDebug.ID, SetScoreBlockDebug.CODEC)
         PayloadTypeRegistry.playC2S().register(RequestScoreBlockEditor.ID, RequestScoreBlockEditor.CODEC)
         PayloadTypeRegistry.playC2S().register(SaveScoreRule.ID, SaveScoreRule.CODEC)
         PayloadTypeRegistry.playC2S().register(TestScoreBlock.ID, TestScoreBlock.CODEC)
 
+        ServerPlayNetworking.registerGlobalReceiver(SetScoreBlockDebug.ID) { payload, context -> watch(context.player(), payload) }
         ServerPlayNetworking.registerGlobalReceiver(RequestScoreBlockEditor.ID) { payload, context -> request(context.player(), payload) }
         ServerPlayNetworking.registerGlobalReceiver(SaveScoreRule.ID) { payload, context -> save(context.player(), payload) }
         ServerPlayNetworking.registerGlobalReceiver(TestScoreBlock.ID) { payload, context -> test(context.player(), payload) }
@@ -46,6 +51,12 @@ object ScoreBlockEditorServer {
         }
         ServerPlayNetworking.send(player, OpenScoreBlockEditor(pos, entity.rule?.toJson().orEmpty()))
         return true
+    }
+
+    private fun watch(player: ServerPlayerEntity, payload: SetScoreBlockDebug) {
+        if (canEdit(player.commandSource)) {
+            ScoreBlockDebug.watch(player, payload.enabled)
+        }
     }
 
     private fun request(player: ServerPlayerEntity, payload: RequestScoreBlockEditor) {

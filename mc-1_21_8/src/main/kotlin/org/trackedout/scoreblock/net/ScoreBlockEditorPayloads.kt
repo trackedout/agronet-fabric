@@ -42,6 +42,48 @@ data class RequestScoreBlockEditor(val pos: BlockPos) : CustomPayload {
     }
 }
 
+/** What a score block just did, shown to the players who watch score blocks */
+enum class ActivityKind { SIGNAL_ON, SIGNAL_OFF, FIRED, NOT_FIRED }
+
+/** A score block at [pos] had a signal change or was asked to fire. [message] says why or what changed. */
+data class ScoreBlockActivity(val pos: BlockPos, val kind: ActivityKind, val message: String) : CustomPayload {
+    override fun getId(): CustomPayload.Id<ScoreBlockActivity> = ID
+
+    /** One line for chat */
+    fun line(): String {
+        val what = when (kind) {
+            ActivityKind.SIGNAL_ON -> "signal on"
+            ActivityKind.SIGNAL_OFF -> "signal off"
+            ActivityKind.FIRED -> "fired: $message"
+            ActivityKind.NOT_FIRED -> "did not fire: $message"
+        }
+        return "Score block ${pos.x} ${pos.y} ${pos.z} $what"
+    }
+
+    companion object {
+        val ID: CustomPayload.Id<ScoreBlockActivity> = CustomPayload.Id(Identifier.of(NAMESPACE, "score_block_activity"))
+        val CODEC: PacketCodec<RegistryByteBuf, ScoreBlockActivity> = PacketCodec.tuple(
+            BlockPos.PACKET_CODEC, ScoreBlockActivity::pos,
+            PacketCodecs.STRING.xmap({ ActivityKind.valueOf(it) }, { it.name }), ScoreBlockActivity::kind,
+            PacketCodecs.STRING, ScoreBlockActivity::message,
+            ::ScoreBlockActivity,
+        )
+    }
+}
+
+/** The player wants to be sent the [ScoreBlockActivity] of every score block, or no longer wants it */
+data class SetScoreBlockDebug(val enabled: Boolean) : CustomPayload {
+    override fun getId(): CustomPayload.Id<SetScoreBlockDebug> = ID
+
+    companion object {
+        val ID: CustomPayload.Id<SetScoreBlockDebug> = CustomPayload.Id(Identifier.of(NAMESPACE, "set_score_block_debug"))
+        val CODEC: PacketCodec<RegistryByteBuf, SetScoreBlockDebug> = PacketCodec.tuple(
+            PacketCodecs.BOOLEAN, SetScoreBlockDebug::enabled,
+            ::SetScoreBlockDebug,
+        )
+    }
+}
+
 /** The editor saved a rule for the score block at [pos] */
 data class SaveScoreRule(val pos: BlockPos, val ruleJson: String) : CustomPayload {
     override fun getId(): CustomPayload.Id<SaveScoreRule> = ID

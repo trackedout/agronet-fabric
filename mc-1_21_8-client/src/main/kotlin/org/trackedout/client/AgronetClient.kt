@@ -3,6 +3,8 @@ package org.trackedout.client
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry
 import net.minecraft.client.MinecraftClient
@@ -15,6 +17,8 @@ import org.trackedout.scoreblock.ScoreRule
 import org.trackedout.scoreblock.net.OpenScoreBlockEditor
 import org.trackedout.scoreblock.net.RequestScoreBlockEditor
 import org.trackedout.scoreblock.net.SaveScoreRule
+import org.trackedout.scoreblock.net.ScoreBlockActivity
+import org.trackedout.scoreblock.net.SetScoreBlockDebug
 import org.trackedout.scoreblock.net.TestScoreBlock
 
 private const val KEY_CATEGORY = "key.categories.agronet-client"
@@ -27,6 +31,8 @@ object AgronetClient : ClientModInitializer {
 
     override fun onInitializeClient() {
         PayloadTypeRegistry.playS2C().register(OpenScoreBlockEditor.ID, OpenScoreBlockEditor.CODEC)
+        PayloadTypeRegistry.playS2C().register(ScoreBlockActivity.ID, ScoreBlockActivity.CODEC)
+        PayloadTypeRegistry.playC2S().register(SetScoreBlockDebug.ID, SetScoreBlockDebug.CODEC)
         PayloadTypeRegistry.playC2S().register(RequestScoreBlockEditor.ID, RequestScoreBlockEditor.CODEC)
         PayloadTypeRegistry.playC2S().register(SaveScoreRule.ID, SaveScoreRule.CODEC)
         PayloadTypeRegistry.playC2S().register(TestScoreBlock.ID, TestScoreBlock.CODEC)
@@ -36,7 +42,16 @@ object AgronetClient : ClientModInitializer {
             context.client().setScreen(ScoreBlockEditorScreen(payload.pos, rule))
         }
 
+        ClientPlayNetworking.registerGlobalReceiver(ScoreBlockActivity.ID) { payload, context ->
+            ScoreBlockDebugMode.show(context.client(), payload)
+        }
+        ClientPlayConnectionEvents.JOIN.register { _, _, _ -> ScoreBlockDebugMode.askServer() }
+        WorldRenderEvents.AFTER_TRANSLUCENT.register(ScoreBlockHighlights::render)
+
         ClientTickEvents.END_CLIENT_TICK.register { client ->
+            while (ScoreBlockDebugMode.toggleKey.wasPressed()) {
+                ScoreBlockDebugMode.toggle(client)
+            }
             while (editKey.wasPressed()) {
                 requestEditorForLookedAtBlock(client)
             }

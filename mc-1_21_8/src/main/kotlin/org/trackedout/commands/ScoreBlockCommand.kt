@@ -64,7 +64,7 @@ class ScoreBlockCommand {
     private fun debugWatch(context: CommandContext<ServerCommandSource>, enabled: Boolean): Int {
         val player = context.source.player ?: return fail(context, "Only a player can watch score blocks")
         ScoreBlockDebug.watch(player, enabled)
-        say(context, "Debug messages and particles for score blocks: ${onOff(enabled)}", Formatting.AQUA)
+        say(context, "Debug messages for score blocks: ${onOff(enabled)}", Formatting.AQUA)
         return 1
     }
 

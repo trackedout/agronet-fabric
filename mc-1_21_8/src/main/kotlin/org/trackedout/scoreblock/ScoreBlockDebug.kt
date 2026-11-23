@@ -1,27 +1,24 @@
 package org.trackedout.scoreblock
 
-import net.minecraft.particle.ParticleEffect
-import net.minecraft.particle.ParticleTypes
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking
 import net.minecraft.server.network.ServerPlayerEntity
 import net.minecraft.server.world.ServerWorld
 import net.minecraft.text.Text
 import net.minecraft.util.Formatting
 import net.minecraft.util.math.BlockPos
 import org.slf4j.LoggerFactory
+import org.trackedout.scoreblock.net.ActivityKind
+import org.trackedout.scoreblock.net.ScoreBlockActivity
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-
-private const val PARTICLE_COUNT = 12
-private const val PARTICLE_SPREAD = 0.3
-private const val PARTICLE_HEIGHT = 1.2
 
 /** What happened when a score block was asked to fire. [message] says why, for the people who watch the block. */
 data class FireReport(val fired: Boolean, val message: String)
 
 /**
- * Shows what score blocks do behind the scenes, to the players who asked for it (`/score-block debug on`): a chat
- * line for every signal and every fire, and particles on the block, green when it fired and grey when it did not.
- * Players who do not watch see nothing. The server log gets the same lines when logging is on
+ * Tells the players who watch score blocks (`/score-block debug on`, or the debug key of the client mod) what the
+ * blocks do. A player with the client mod gets a [ScoreBlockActivity], which the client shows as a chat line and a
+ * highlight on the block. Any other player gets the chat line. The server log gets the same lines when logging is on
  * (`/score-block debug log on`).
  */
 object ScoreBlockDebug {
@@ -38,32 +35,25 @@ object ScoreBlockDebug {
     }
 
     fun signal(world: ServerWorld, pos: BlockPos, powered: Boolean) {
-        tell(world, pos, "signal ${if (powered) "on" else "off"}", Formatting.GRAY)
+        announce(world, ScoreBlockActivity(pos, if (powered) ActivityKind.SIGNAL_ON else ActivityKind.SIGNAL_OFF, ""))
     }
 
     fun fired(world: ServerWorld, pos: BlockPos, report: FireReport) {
-        val verb = if (report.fired) "fired: " else "did not fire: "
-        tell(world, pos, verb + report.message, if (report.fired) Formatting.GREEN else Formatting.YELLOW)
-        showParticles(world, pos, if (report.fired) ParticleTypes.HAPPY_VILLAGER else ParticleTypes.SMOKE)
+        announce(world, ScoreBlockActivity(pos, if (report.fired) ActivityKind.FIRED else ActivityKind.NOT_FIRED, report.message))
     }
 
-    private fun tell(world: ServerWorld, pos: BlockPos, message: String, format: Formatting) {
-        val line = "Score block ${pos.x} ${pos.y} ${pos.z} $message"
+    private fun announce(world: ServerWorld, activity: ScoreBlockActivity) {
         if (logging) {
-            logger.info("[score-block debug] $line")
+            logger.info("[score-block debug] ${activity.line()}")
         }
-        watchersIn(world).forEach { it.sendMessage(Text.literal(line).formatted(format), false) }
+        world.players.filter(::isWatching).forEach { show(it, activity) }
     }
 
-    private fun showParticles(world: ServerWorld, pos: BlockPos, particle: ParticleEffect) {
-        watchersIn(world).forEach { viewer ->
-            world.spawnParticles(
-                viewer, particle, true, false,
-                pos.x + 0.5, pos.y + PARTICLE_HEIGHT, pos.z + 0.5,
-                PARTICLE_COUNT, PARTICLE_SPREAD, PARTICLE_SPREAD, PARTICLE_SPREAD, 0.0,
-            )
+    private fun show(player: ServerPlayerEntity, activity: ScoreBlockActivity) {
+        if (ServerPlayNetworking.canSend(player, ScoreBlockActivity.ID)) {
+            ServerPlayNetworking.send(player, activity)
+        } else {
+            player.sendMessage(Text.literal(activity.line()).formatted(Formatting.GRAY), false)
         }
     }
-
-    private fun watchersIn(world: ServerWorld): List<ServerPlayerEntity> = world.players.filter { isWatching(it) }
 }
