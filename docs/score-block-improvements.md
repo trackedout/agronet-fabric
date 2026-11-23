@@ -4,18 +4,26 @@ Proposed changes to the Agronet score block (`agronet:score_block`, 1.21.8 modul
 
 ## Status
 
-Built (the suggested order's steps 1 to 3, plus the format work of section 10 and the validator of section 9):
+All sections are built, except what is listed under "Not built" below. Each item names where it is in the code, `core/.../scoreblock` unless stated.
 
-- Section 1: conditions `score`, `score-vs-score`, `tag`, `team`, `game-state`, `run-type`, `fired`, with `all`, `any` and `not`. A condition is checked per credited player or holder. `/score-block test` and the debug output say which condition failed.
-- Section 2: `effects`, each with its own target, track and condition. The flat fields still work and are read as one effect.
-- Section 3: `reset`, `min`, `max`, `copy` and `add-from`. Not built: `multiply`, `divide` and `modulo`, which wait for Phase 0.
-- Section 6: `once` (`per-run`, `per-player`) and a per-player cooldown, kept in run state (the `RunLedger`) as proposed.
-- Section 8: tracked storage stores the score each objective ended with.
-- Section 9: `/score-block set rule <json>` validates, `set once`, `set player-cooldown` and `reset-fired`.
-- Section 10: `version` in the rule, a newer or unreadable rule is kept as it is, unknown fields log a warning, and the rule model has tests.
+- Phase 0 (partly): the datapack's `scoreboard players operation` lines are 510 `+=`, 186 `=`, 5 `*=`, 4 `%=` and 3 `-=`, with no `/=`, `<` or `>`. So `add-from`, `copy`, `multiply`, `modulo` and `remove-from` exist and `divide`, `min-from` and `max-from` do not. Command counts in the datapack are 3,733 `function`, 1,812 `log-event`, 973 `tellraw`, 444 `advancement` and 4 `title`, which is why events, messages and advancements were built and titles were not. Which functions command blocks call is not in the datapack, so that part of Phase 0 still needs a world.
+- Section 1, conditions: `rule/Condition.kt`. Checked per credited player or holder. `/score-block test` and the debug output name the failed condition. A missing score counts as 0, and `score` reads the credited player unless it has a `holder`.
+- Section 2, effects: `rule/ScoreEffect.kt`. The flat fields still work and are read as one effect.
+- Section 3, operations: `reset`, `min`, `max`, `copy`, `add-from`, `remove-from`, `multiply`, `modulo`.
+- Section 4, targets: `nearest-player`, `selector` (`rule/PlayerSelector.kt`) and an effect's `also` holders.
+- Section 5, triggers: `rising`, `falling`, `both`, `while-powered`, `minPulseTicks`, `maxFires`, `maxFiresPerPlayer`. `SignalTracker.kt` decides, the block entity schedules the checks.
+- Section 6: `once`, `playerCooldownTicks`, kept in the `RunLedger` (run state), as proposed. A sandbox clears it with `/score-block reset-fired`.
+- Section 7: `events` (stored like `/log-event`, so `game-started`, `game-ended` and `game-won` change the run state), `messages` (`&` color codes and `{player}`) and `advancements`. A test sends messages but stores no event and grants no advancement.
+- Section 8: tracked storage stores the score each objective ended with, `track` is per effect, and `/score-block tracked` shows what made an objective tracked since the server started.
+- Section 9: `/score-block list`, `copy`, `paste`, `set rule <json>` (validated), `set once|player-cooldown|trigger|min-pulse|max-fires|max-fires-per-player`, the client overview (key U), a JSON editor button, and `/score-block migrate dry-run|apply|undo` (`migrate/CommandRuleParser.kt`, `mc-1_21_8/.../ScoreBlockMigration.kt`). Migration replaces a command block with a score block, as `rewrite-blocks` does, only on builder and sandbox servers, and `undo` puts the command block back from the report in `agronet-reports/`. Converted rules do not track, so a migration stores nothing new.
+- Section 10: `version`, unknown fields warn, a rule this Agronet cannot read is written back unchanged, and the rule model has tests.
 
-Not built: Phase 0 (mapping the datapack), section 4 (selector targets), section 5 (other triggers), section 7 (messages, events, advancements), `list`, `copy` and `paste`, highlight of powered blocks, the migration helper, and editing effects and conditions in the editor screen.
+Not built:
 
+- `divide`, `min-from`, `max-from` and `title`, which the datapack does not use or barely uses.
+- The migration helper handles single commands only: `scoreboard players add|remove|set|reset|operation`, `log-event`, `tellraw` with plain, colored or bold text, and `advancement grant ... only`, each with `execute if|unless score` in front. Chains, conditional blocks, `execute as|at`, minecarts and named players stay command blocks and the report says why.
+- `/score-block set` commands for `if` and for adding or removing one effect. Use the JSON editor or `set rule`.
+- Editing effects and conditions in the form of the editor. They are kept when it saves, and the JSON button edits them.
 
 ## Why
 

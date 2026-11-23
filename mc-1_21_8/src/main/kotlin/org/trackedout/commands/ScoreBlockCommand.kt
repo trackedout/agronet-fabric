@@ -13,7 +13,10 @@ import net.minecraft.server.command.ServerCommandSource
 import net.minecraft.text.Text
 import net.minecraft.util.Formatting
 import net.minecraft.util.hit.BlockHitResult
+import org.trackedout.RunContext
+import org.trackedout.scoreblock.MigrationEntry
 import org.trackedout.scoreblock.ScoreBlockDebug
+import org.trackedout.scoreblock.ScoreBlockMigration
 import org.trackedout.scoreblock.ScoreBlockEditorServer
 import org.trackedout.scoreblock.ScoreBlockEntity
 import org.trackedout.scoreblock.ScoreBlockScanner
@@ -45,6 +48,7 @@ class ScoreBlockCommand {
             .then(literal("copy").executes(::copy))
             .then(literal("paste").executes(::paste))
             .then(literal("tracked").executes(::tracked))
+            .then(migrateNode())
             .then(literal("list").executes { list(it, DEFAULT_LIST_RADIUS) }.then(argument("radius", IntegerArgumentType.integer(1, MAX_LIST_RADIUS)).executes { list(it, IntegerArgumentType.getInteger(it, "radius")) }))
             .then(debugNode())
             .then(
@@ -78,6 +82,42 @@ class ScoreBlockCommand {
         entity.configure(rule)
         describe(context, rule)
         return 1
+    }
+
+    private fun migrateNode(): LiteralArgumentBuilder<ServerCommandSource> =
+        literal("migrate")
+            .then(literal("dry-run").executes { migrate(it, DEFAULT_LIST_RADIUS, apply = false) }.then(radiusArgument { context, radius -> migrate(context, radius, apply = false) }))
+            .then(literal("apply").executes { migrate(it, DEFAULT_LIST_RADIUS, apply = true) }.then(radiusArgument { context, radius -> migrate(context, radius, apply = true) }))
+            .then(literal("undo").then(argument("report", StringArgumentType.greedyString()).executes(::undoMigration)))
+
+    private fun radiusArgument(run: (CommandContext<ServerCommandSource>, Int) -> Int): ArgumentBuilder<ServerCommandSource, *> =
+        argument("radius", IntegerArgumentType.integer(1, MAX_LIST_RADIUS)).executes { run(it, IntegerArgumentType.getInteger(it, "radius")) }
+
+    private fun migrate(context: CommandContext<ServerCommandSource>, radius: Int, apply: Boolean): Int {
+        val player = context.source.player ?: return fail(context, "Only a player has a place to look around")
+        if (apply && !ScoreBlockMigration.mayApplyOn(RunContext.serverName)) {
+            return fail(context, "Command blocks are only replaced on builder and sandbox servers. Use dry-run to see what would change.")
+        }
+        val (report, file) = ScoreBlockMigration(context.source.server).migrate(context.source.world, player.blockPos, radius, apply)
+        val byStatus = report.entries.groupingBy { it.status }.eachCount()
+        say(context, "${report.entries.size} command blocks within $radius blocks: $byStatus. Report: ${file.fileName}", Formatting.AQUA)
+        report.entries.filter { it.status == MigrationEntry.UNSUPPORTED }.groupingBy { it.reason }.eachCount().entries.take(MAX_REASONS)
+            .forEach { (reason, count) -> say(context, "$count left as they are: $reason", Formatting.GRAY) }
+        return report.entries.size
+    }
+
+    private fun undoMigration(context: CommandContext<ServerCommandSource>): Int {
+        if (!ScoreBlockMigration.mayApplyOn(RunContext.serverName)) {
+            return fail(context, "Command blocks are only restored on builder and sandbox servers")
+        }
+        return try {
+            val restored = ScoreBlockMigration(context.source.server).undo(StringArgumentType.getString(context, "report"))
+            say(context, "Restored $restored command blocks", Formatting.GREEN)
+            restored
+        } catch (e: IllegalArgumentException) {
+            val known = ScoreBlockMigration(context.source.server).reportNames().takeLast(MAX_REASONS).joinToString()
+            fail(context, "${e.message}. Reports: $known")
+        }
     }
 
     private fun copy(context: CommandContext<ServerCommandSource>): Int {
@@ -249,6 +289,7 @@ class ScoreBlockCommand {
         const val MAX_LIST_RADIUS = 128
         const val MAX_LISTED = 20
         const val MAX_ORIGINS = 5
+        const val MAX_REASONS = 8
         const val NOT_LOOKING_AT_ONE = "Look at a score block, within $REACH_BLOCKS blocks"
     }
 }
