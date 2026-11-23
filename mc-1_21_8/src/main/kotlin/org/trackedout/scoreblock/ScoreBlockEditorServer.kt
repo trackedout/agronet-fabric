@@ -10,6 +10,7 @@ import net.minecraft.util.math.BlockPos
 import org.trackedout.RunContext
 import org.trackedout.isSandboxServer
 import org.trackedout.scoreblock.net.OpenScoreBlockEditor
+import org.trackedout.scoreblock.net.RequestScoreBlockEditor
 import org.trackedout.scoreblock.net.SaveScoreRule
 import org.trackedout.scoreblock.net.TestScoreBlock
 
@@ -23,9 +24,11 @@ private const val MAX_EDIT_DISTANCE_BLOCKS = 8.0
 object ScoreBlockEditorServer {
     fun register() {
         PayloadTypeRegistry.playS2C().register(OpenScoreBlockEditor.ID, OpenScoreBlockEditor.CODEC)
+        PayloadTypeRegistry.playC2S().register(RequestScoreBlockEditor.ID, RequestScoreBlockEditor.CODEC)
         PayloadTypeRegistry.playC2S().register(SaveScoreRule.ID, SaveScoreRule.CODEC)
         PayloadTypeRegistry.playC2S().register(TestScoreBlock.ID, TestScoreBlock.CODEC)
 
+        ServerPlayNetworking.registerGlobalReceiver(RequestScoreBlockEditor.ID) { payload, context -> request(context.player(), payload) }
         ServerPlayNetworking.registerGlobalReceiver(SaveScoreRule.ID) { payload, context -> save(context.player(), payload) }
         ServerPlayNetworking.registerGlobalReceiver(TestScoreBlock.ID) { payload, context -> test(context.player(), payload) }
     }
@@ -35,8 +38,20 @@ object ScoreBlockEditorServer {
 
     fun hasEditor(player: ServerPlayerEntity): Boolean = ServerPlayNetworking.canSend(player, OpenScoreBlockEditor.ID)
 
-    fun open(player: ServerPlayerEntity, pos: BlockPos, entity: ScoreBlockEntity) {
+    /** Opens the editor for the score block at [pos]. Returns false when the player cannot edit it or has no editor. */
+    fun openEditorFor(player: ServerPlayerEntity, pos: BlockPos): Boolean {
+        val entity = player.world.getBlockEntity(pos) as? ScoreBlockEntity ?: return false
+        if (!canEdit(player.commandSource) || !hasEditor(player)) {
+            return false
+        }
         ServerPlayNetworking.send(player, OpenScoreBlockEditor(pos, entity.rule?.toJson().orEmpty()))
+        return true
+    }
+
+    private fun request(player: ServerPlayerEntity, payload: RequestScoreBlockEditor) {
+        if (editableBlock(player, payload.pos) != null) {
+            openEditorFor(player, payload.pos)
+        }
     }
 
     private fun save(player: ServerPlayerEntity, payload: SaveScoreRule) {
@@ -53,11 +68,8 @@ object ScoreBlockEditorServer {
 
     private fun test(player: ServerPlayerEntity, payload: TestScoreBlock) {
         val entity = editableBlock(player, payload.pos) ?: return
-        if (entity.fire(player.world, ignoreCooldown = true)) {
-            tell(player, "Fired the block", Formatting.GREEN)
-        } else {
-            tell(player, "The block has no rule yet, or the server has not finished starting", Formatting.RED)
-        }
+        val report = entity.fire(player.world, ignoreCooldown = true)
+        tell(player, if (report.fired) "Fired the block" else "Did not fire: ${report.message}", if (report.fired) Formatting.GREEN else Formatting.RED)
     }
 
     private fun editableBlock(player: ServerPlayerEntity, pos: BlockPos): ScoreBlockEntity? {
@@ -68,7 +80,11 @@ object ScoreBlockEditorServer {
             tell(player, "You are too far from that score block", Formatting.RED)
             return null
         }
-        return player.world.getBlockEntity(pos) as? ScoreBlockEntity
+        val entity = player.world.getBlockEntity(pos) as? ScoreBlockEntity
+        if (entity == null) {
+            tell(player, "That is not a score block", Formatting.RED)
+        }
+        return entity
     }
 
     private fun tell(player: ServerPlayerEntity, message: String, format: Formatting) {

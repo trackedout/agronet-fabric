@@ -7,6 +7,14 @@ import org.trackedout.run.ScorePublisher
 import org.trackedout.run.ScoreboardAccess
 
 /**
+ * What firing a rule did. [ignoredBecause] is set when nothing changed, and then [scores] is empty.
+ * [scores] holds the new score of every holder that was credited.
+ */
+data class FireResult(val scores: Map<String, Int> = emptyMap(), val ignoredBecause: String? = null) {
+    val holders: List<String> get() = scores.keys.toList()
+}
+
+/**
  * Applies a [ScoreRule] to the scoreboard, and stores the result in dunga-dunga while a run is going.
  * A sandbox has no run, so there the score only changes on the scoreboard and testing never reaches the database.
  */
@@ -20,19 +28,18 @@ class ScoreBlockEngine(
 
     /**
      * Fires [rule]. [nearbyPlayers] is only asked for when the rule targets players near the block.
-     * Returns the holders whose score changed.
      */
-    fun fire(rule: ScoreRule, nearbyPlayers: () -> List<String>): List<String> {
+    fun fire(rule: ScoreRule, nearbyPlayers: () -> List<String>): FireResult {
         val problem = rule.problem()
         if (problem != null) {
             logger.warn("Score block ignored, its rule is not valid: $problem")
-            return emptyList()
+            return FireResult(ignoredBecause = "its rule is not valid: $problem")
         }
 
         val holders = holdersOf(rule, nearbyPlayers)
         if (holders.isEmpty()) {
             logger.info("Score block for ${rule.objective} has nobody to credit (target ${rule.target})")
-            return emptyList()
+            return FireResult(ignoredBecause = "nobody to credit for target ${rule.target.name.lowercase().replace('_', '-')}")
         }
 
         scoreboard.createObjective(rule.objective)
@@ -47,7 +54,7 @@ class ScoreBlockEngine(
         if (rule.track) {
             publish(rule.objective, updated)
         }
-        return holders
+        return FireResult(updated)
     }
 
     private fun holdersOf(rule: ScoreRule, nearbyPlayers: () -> List<String>): List<String> = when (rule.target) {

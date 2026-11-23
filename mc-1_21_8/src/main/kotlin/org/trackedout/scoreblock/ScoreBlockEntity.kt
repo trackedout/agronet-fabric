@@ -39,22 +39,29 @@ class ScoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ScoreBloc
         rule?.let { view.putString(RULE_KEY, it.toJson()) }
     }
 
-    /** Returns false when the block has no rule, is cooling down, or the server is not ready for it */
-    fun fire(world: ServerWorld, ignoreCooldown: Boolean = false): Boolean {
-        val rule = rule ?: return false
+    /** Fires the block and tells the people who watch it what happened. [ignoreCooldown] is for testing. */
+    fun fire(world: ServerWorld, ignoreCooldown: Boolean = false): FireReport {
+        val report = attemptFire(world, ignoreCooldown)
+        ScoreBlockDebug.fired(world, pos, report)
+        return report
+    }
+
+    private fun attemptFire(world: ServerWorld, ignoreCooldown: Boolean): FireReport {
+        val rule = rule ?: return FireReport(false, "it has no rule yet")
         val engine = ScoreBlockRuntime.engine
         if (engine == null) {
             logger.warn("Score block at $pos fired before the server finished starting, ignoring it")
-            return false
+            return FireReport(false, "the server has not finished starting")
         }
         if (ignoreCooldown) {
             cooldown.force(world.time)
         } else if (!cooldown.tryUse(world.time, rule.cooldownTicks)) {
-            return false
+            return FireReport(false, "it is cooling down (${rule.cooldownTicks} ticks)")
         }
 
-        engine.fire(rule) { namesOfPlayersWithin(world, rule.radius) }
-        return true
+        val result = engine.fire(rule) { namesOfPlayersWithin(world, rule.radius) }
+        val ignoredBecause = result.ignoredBecause ?: return FireReport(true, "${rule.summary()} -> ${result.scores}")
+        return FireReport(false, ignoredBecause)
     }
 
     private fun namesOfPlayersWithin(world: ServerWorld, radius: Int): List<String> {

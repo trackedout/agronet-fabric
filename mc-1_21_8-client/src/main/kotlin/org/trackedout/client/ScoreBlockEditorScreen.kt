@@ -23,8 +23,8 @@ import org.trackedout.scoreblock.ScoreTarget
 import org.trackedout.scoreblock.net.SaveScoreRule
 import org.trackedout.scoreblock.net.TestScoreBlock
 
-private const val PANEL_WIDTH = 280
-private const val FIELD_WIDTH = 140
+private const val PANEL_WIDTH = 400
+private const val FIELD_WIDTH = 180
 private const val ROW_GAP = 4
 
 /**
@@ -35,7 +35,7 @@ class ScoreBlockEditorScreen(private val pos: BlockPos, initial: ScoreRule) : Ba
     private var rule = initial
     private val unreadableFields = mutableSetOf<String>()
 
-    private val problemLabel: LabelComponent = Components.label(Text.empty())
+    private val problemLabel: LabelComponent = Components.label(Text.empty()).apply { horizontalSizing(Sizing.fill()) }
     private val targetDetails: FlowLayout = Containers.verticalFlow(Sizing.content(), Sizing.content()).gap(ROW_GAP)
     private lateinit var saveButton: ButtonComponent
 

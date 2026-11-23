@@ -13,6 +13,7 @@ import net.minecraft.server.command.ServerCommandSource
 import net.minecraft.text.Text
 import net.minecraft.util.Formatting
 import net.minecraft.util.hit.BlockHitResult
+import org.trackedout.scoreblock.ScoreBlockDebug
 import org.trackedout.scoreblock.ScoreBlockEditorServer
 import org.trackedout.scoreblock.ScoreBlockEntity
 import org.trackedout.scoreblock.ScoreBlocks
@@ -34,6 +35,7 @@ class ScoreBlockCommand {
             .then(literal("show").executes(::show))
             .then(literal("edit").executes(::openEditor))
             .then(literal("test").executes(::test))
+            .then(debugNode())
             .then(
                 literal("set")
                     .then(setting("objective", StringArgumentType.word()) { rule, context -> rule.copy(objective = StringArgumentType.getString(context, "value")) })
@@ -45,6 +47,34 @@ class ScoreBlockCommand {
                     .then(choice("operation", ScoreOperation.entries.associateBy { it.name.lowercase() }) { rule, operation -> rule.copy(operation = operation) })
                     .then(choice("target", ScoreTarget.entries.associateBy { it.name.lowercase().replace('_', '-') }) { rule, target -> rule.copy(target = target) })
             )
+
+    private fun debugNode(): LiteralArgumentBuilder<ServerCommandSource> =
+        literal("debug")
+            .executes(::debugStatus)
+            .then(literal("on").executes { debugWatch(it, true) })
+            .then(literal("off").executes { debugWatch(it, false) })
+            .then(literal("log").then(argument("enabled", BoolArgumentType.bool()).executes(::debugLog)))
+
+    private fun debugStatus(context: CommandContext<ServerCommandSource>): Int {
+        val watching = context.source.player?.let(ScoreBlockDebug::isWatching) ?: false
+        say(context, "Debug messages for you: ${onOff(watching)}. Server log: ${onOff(ScoreBlockDebug.logging)}", Formatting.AQUA)
+        return 1
+    }
+
+    private fun debugWatch(context: CommandContext<ServerCommandSource>, enabled: Boolean): Int {
+        val player = context.source.player ?: return fail(context, "Only a player can watch score blocks")
+        ScoreBlockDebug.watch(player, enabled)
+        say(context, "Debug messages and particles for score blocks: ${onOff(enabled)}", Formatting.AQUA)
+        return 1
+    }
+
+    private fun debugLog(context: CommandContext<ServerCommandSource>): Int {
+        ScoreBlockDebug.logging = BoolArgumentType.getBool(context, "enabled")
+        say(context, "Score block lines in the server log: ${onOff(ScoreBlockDebug.logging)}", Formatting.AQUA)
+        return 1
+    }
+
+    private fun onOff(enabled: Boolean) = if (enabled) "on" else "off"
 
     private fun <T> setting(
         name: String,
@@ -79,18 +109,17 @@ class ScoreBlockCommand {
         val hit = player.raycast(REACH_BLOCKS, 1.0f, false) as? BlockHitResult
         val entity = hit?.let { context.source.world.getBlockEntity(it.blockPos) } as? ScoreBlockEntity
             ?: return fail(context, NOT_LOOKING_AT_ONE)
-        if (!ScoreBlockEditorServer.hasEditor(player)) {
+        if (!ScoreBlockEditorServer.openEditorFor(player, entity.pos)) {
             return fail(context, "The editor needs the Agronet client mod. Use /score-block set instead")
         }
-        ScoreBlockEditorServer.open(player, entity.pos, entity)
         return 1
     }
 
     private fun test(context: CommandContext<ServerCommandSource>): Int {
         val entity = lookedAtBlock(context) ?: return fail(context, NOT_LOOKING_AT_ONE)
-        val fired = entity.fire(context.source.world, ignoreCooldown = true)
-        if (!fired) {
-            return fail(context, "The block has no rule yet, or the server has not finished starting")
+        val report = entity.fire(context.source.world, ignoreCooldown = true)
+        if (!report.fired) {
+            return fail(context, "Did not fire: ${report.message}")
         }
         say(context, "Fired the block", Formatting.GREEN)
         return 1

@@ -60,7 +60,7 @@ class ScoreBlockEngineTest {
     fun `the claim owner is credited by default and the objective is created`() {
         val credited = fire(ScoreRule("hh.served"))
 
-        assertEquals(listOf("Ann"), credited)
+        assertEquals(listOf("Ann"), credited.holders)
         assertTrue(scoreboard.hasObjective("hh.served"))
         assertEquals(1, scoreboard.scoreOf("Ann", "hh.served"))
     }
@@ -145,7 +145,7 @@ class ScoreBlockEngineTest {
 
         val credited = fire(ScoreRule("hh.served"))
 
-        assertEquals(emptyList<String>(), credited)
+        assertEquals(emptyList<String>(), credited.holders)
         assertFalse(scoreboard.hasObjective("hh.served"))
     }
 
@@ -153,7 +153,7 @@ class ScoreBlockEngineTest {
     fun `an invalid rule changes nothing`() {
         val credited = fire(ScoreRule("bad name"))
 
-        assertEquals(emptyList<String>(), credited)
+        assertEquals(emptyList<String>(), credited.holders)
         assertEquals(emptyMap<Pair<String, String>, Int>(), scoreboard.scores)
     }
 

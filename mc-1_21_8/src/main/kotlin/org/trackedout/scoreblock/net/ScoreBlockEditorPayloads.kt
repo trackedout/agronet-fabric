@@ -29,6 +29,19 @@ data class OpenScoreBlockEditor(val pos: BlockPos, val ruleJson: String) : Custo
     }
 }
 
+/** The player asks to edit the score block at [pos], for example with the shortcut key */
+data class RequestScoreBlockEditor(val pos: BlockPos) : CustomPayload {
+    override fun getId(): CustomPayload.Id<RequestScoreBlockEditor> = ID
+
+    companion object {
+        val ID: CustomPayload.Id<RequestScoreBlockEditor> = CustomPayload.Id(Identifier.of(NAMESPACE, "request_score_block_editor"))
+        val CODEC: PacketCodec<RegistryByteBuf, RequestScoreBlockEditor> = PacketCodec.tuple(
+            BlockPos.PACKET_CODEC, RequestScoreBlockEditor::pos,
+            ::RequestScoreBlockEditor,
+        )
+    }
+}
+
 /** The editor saved a rule for the score block at [pos] */
 data class SaveScoreRule(val pos: BlockPos, val ruleJson: String) : CustomPayload {
     override fun getId(): CustomPayload.Id<SaveScoreRule> = ID
