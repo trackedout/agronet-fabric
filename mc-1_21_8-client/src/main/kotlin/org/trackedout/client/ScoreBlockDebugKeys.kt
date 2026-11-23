@@ -21,9 +21,15 @@ private const val KEY_CATEGORY = "key.categories.agronet-client"
 object ScoreBlockDebugMode {
     private var enabled = false
 
-    val toggleKey: KeyBinding = KeyBindingHelper.registerKeyBinding(
-        KeyBinding("key.agronet-client.toggle_score_block_debug", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_J, KEY_CATEGORY),
-    )
+    lateinit var toggleKey: KeyBinding
+        private set
+
+    /** Key bindings must be registered while the client starts, before the game options exist */
+    fun registerKey() {
+        toggleKey = KeyBindingHelper.registerKeyBinding(
+            KeyBinding("key.agronet-client.toggle_score_block_debug", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_J, KEY_CATEGORY),
+        )
+    }
 
     fun toggle(client: MinecraftClient) {
         enabled = !enabled

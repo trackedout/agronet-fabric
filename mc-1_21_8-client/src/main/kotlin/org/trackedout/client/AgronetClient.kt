@@ -30,6 +30,7 @@ object AgronetClient : ClientModInitializer {
     )
 
     override fun onInitializeClient() {
+        ScoreBlockDebugMode.registerKey()
         PayloadTypeRegistry.playS2C().register(OpenScoreBlockEditor.ID, OpenScoreBlockEditor.CODEC)
         PayloadTypeRegistry.playS2C().register(ScoreBlockActivity.ID, ScoreBlockActivity.CODEC)
         PayloadTypeRegistry.playC2S().register(SetScoreBlockDebug.ID, SetScoreBlockDebug.CODEC)
