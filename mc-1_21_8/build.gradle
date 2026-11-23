@@ -37,6 +37,9 @@ dependencies {
     // Server-side blocks that a vanilla client sees as a vanilla block. The world's mods include the bundled jar
     modImplementation "eu.pb4:polymer-core:${project.polymer_version}"
 
+    // Lets LuckPerms grant the score block editing node. 0.4.1 is the newest that supports 1.21.8
+    include modImplementation("me.lucko:fabric-permissions-api:${project.permissions_api_version}")
+
     implementation project(':core')
 
     include modImplementation("com.squareup.okhttp3:okhttp:${project.okhttp_version}")

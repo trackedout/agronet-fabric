@@ -1,5 +1,6 @@
 package org.trackedout.scoreblock
 
+import me.lucko.fabric.api.permissions.v0.Permissions
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking
 import net.minecraft.server.command.ServerCommandSource
@@ -17,6 +18,9 @@ import org.trackedout.scoreblock.net.SetScoreBlockDebug
 import org.trackedout.scoreblock.net.TestScoreBlock
 
 private const val OPERATOR_PERMISSION_LEVEL = 2
+
+/** Grants editing score blocks without being an operator */
+const val EDIT_PERMISSION = "agronet.scoreblock.edit"
 private const val MAX_EDIT_DISTANCE_BLOCKS = 8.0
 
 /**
@@ -39,7 +43,7 @@ object ScoreBlockEditorServer {
     }
 
     fun canEdit(source: ServerCommandSource): Boolean =
-        isSandboxServer(RunContext.serverName) || source.hasPermissionLevel(OPERATOR_PERMISSION_LEVEL)
+        isSandboxServer(RunContext.serverName) || Permissions.check(source, EDIT_PERMISSION, OPERATOR_PERMISSION_LEVEL)
 
     fun hasEditor(player: ServerPlayerEntity): Boolean = ServerPlayNetworking.canSend(player, OpenScoreBlockEditor.ID)
 

@@ -24,6 +24,7 @@
     "java": ">=21",
     "fabric-api": "*",
     "fabric-language-kotlin": "*",
-    "polymer-core": "*"
+    "polymer-core": "*",
+    "fabric-permissions-api-v0": "*"
   }
 }
