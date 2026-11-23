@@ -7,6 +7,7 @@ import net.minecraft.storage.ReadView
 import net.minecraft.storage.WriteView
 import net.minecraft.util.math.BlockPos
 import org.slf4j.LoggerFactory
+import org.trackedout.scoreblock.net.OverviewStatus
 import org.trackedout.scoreblock.rule.ScoreRule
 
 private const val RULE_KEY = "rule"
@@ -30,7 +31,7 @@ class ScoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ScoreBloc
     /** Replaces the rule and makes sure a tracked objective is synced */
     fun configure(newRule: ScoreRule) {
         rule = newRule
-        newRule.resolvedEffects().filter { it.track && it.objective.isNotEmpty() }.forEach { ScoreBlockRuntime.tracked?.add(it.objective) }
+        newRule.resolvedEffects().filter { it.track && it.objective.isNotEmpty() }.forEach { ScoreBlockRuntime.tracked?.add(it.objective, "set on $pos") }
     }
 
     override fun readData(view: ReadView) {
@@ -49,6 +50,14 @@ class ScoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ScoreBloc
         super.writeData(view)
         val json = rule?.toJson() ?: unreadableRule
         json?.let { view.putString(RULE_KEY, it) }
+    }
+
+    fun isPowered(): Boolean = cachedState.get(ScoreBlock.POWERED)
+
+    fun status(): OverviewStatus = when {
+        rule == null -> OverviewStatus.NO_RULE
+        rule?.problem() != null -> OverviewStatus.INVALID
+        else -> OverviewStatus.OK
     }
 
     /** The signal turned on or off. The rule's trigger decides whether that fires the block. */

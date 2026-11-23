@@ -28,7 +28,7 @@ private const val FIELD_WIDTH = 180
 private const val ROW_GAP = 4
 private const val ADVANCED_NOTICE =
     "This rule has effects, conditions or limits that this screen does not edit. They are kept when you save. " +
-        "Change them with /score-block set rule <json>."
+        "Change them with the JSON button."
 
 /**
  * Edits the [ScoreRule] of the score block at [pos]. The screen only builds a rule, the server checks it again before
@@ -82,10 +82,12 @@ class ScoreBlockEditorScreen(private val pos: BlockPos, initial: ScoreRule) : Ba
     private fun buttons(): FlowLayout {
         saveButton = Components.button(Text.literal("Save")) { save() }
         val saveAndTest = Components.button(Text.literal("Save and fire")) { save(); ClientPlayNetworking.send(TestScoreBlock(pos)) }
+        val asJson = Components.button(Text.literal("JSON")) { client?.setScreen(ScoreBlockJsonEditorScreen(pos, rule)) }
         val close = Components.button(Text.literal("Close")) { close() }
         return Containers.horizontalFlow(Sizing.content(), Sizing.content()).gap(ROW_GAP).apply {
             child(saveButton)
             child(saveAndTest)
+            child(asJson)
             child(close)
         }
     }

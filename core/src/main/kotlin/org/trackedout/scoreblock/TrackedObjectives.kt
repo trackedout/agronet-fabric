@@ -16,11 +16,22 @@ class TrackedObjectives(private val file: Path) {
     private val logger = LoggerFactory.getLogger("Agronet")
     private val objectives = sortedSetOf<String>().apply { addAll(read()) }
 
+    // What made each objective tracked since the server started, to find out why one is. It is not stored.
+    private val origins = mutableMapOf<String, MutableSet<String>>()
+
     @Synchronized
     fun all(): Set<String> = objectives.toSet()
 
+    /** The blocks that made each objective tracked since the server started. An objective from the file has none. */
     @Synchronized
-    fun add(objective: String) {
+    fun originsOf(objective: String): Set<String> = origins[objective]?.toSet() ?: emptySet()
+
+    /** [origin] says what asked for it, for example a block's position */
+    @Synchronized
+    fun add(objective: String, origin: String = "") {
+        if (origin.isNotEmpty()) {
+            origins.getOrPut(objective) { sortedSetOf() } += origin
+        }
         if (objectives.add(objective)) {
             write()
         }

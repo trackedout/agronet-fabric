@@ -223,6 +223,9 @@ data class ScoreRule(
 
     fun toJson(): String = JSON.encodeToString(serializer(), this)
 
+    /** The rule as JSON that a person can read and edit */
+    fun toPrettyJson(): String = PRETTY_JSON.encodeToString(serializer(), this)
+
     companion object {
         const val DEFAULT_RADIUS = 16
         const val MAX_RADIUS = 128
@@ -233,6 +236,7 @@ data class ScoreRule(
 
         private val logger = LoggerFactory.getLogger("Agronet")
         private val JSON = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false }
+        private val PRETTY_JSON = Json(JSON) { prettyPrint = true; prettyPrintIndent = "  " }
 
         /** Null when [json] is not a rule, for example the empty value of a block that was never configured */
         fun fromJson(json: String): ScoreRule? =

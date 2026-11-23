@@ -16,6 +16,7 @@ import net.minecraft.util.hit.BlockHitResult
 import org.trackedout.scoreblock.ScoreBlockDebug
 import org.trackedout.scoreblock.ScoreBlockEditorServer
 import org.trackedout.scoreblock.ScoreBlockEntity
+import org.trackedout.scoreblock.ScoreBlockScanner
 import org.trackedout.scoreblock.ScoreBlocks
 import org.trackedout.scoreblock.ScoreBlockRuntime
 import org.trackedout.scoreblock.rule.Once
@@ -23,6 +24,8 @@ import org.trackedout.scoreblock.rule.ScoreOperation
 import org.trackedout.scoreblock.rule.ScoreRule
 import org.trackedout.scoreblock.rule.ScoreTarget
 import org.trackedout.scoreblock.rule.Trigger
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 private const val REACH_BLOCKS = 6.0
 
@@ -39,6 +42,10 @@ class ScoreBlockCommand {
             .then(literal("edit").executes(::openEditor))
             .then(literal("test").executes(::test))
             .then(literal("reset-fired").executes(::resetFired))
+            .then(literal("copy").executes(::copy))
+            .then(literal("paste").executes(::paste))
+            .then(literal("tracked").executes(::tracked))
+            .then(literal("list").executes { list(it, DEFAULT_LIST_RADIUS) }.then(argument("radius", IntegerArgumentType.integer(1, MAX_LIST_RADIUS)).executes { list(it, IntegerArgumentType.getInteger(it, "radius")) }))
             .then(debugNode())
             .then(
                 literal("set")
@@ -71,6 +78,53 @@ class ScoreBlockCommand {
         entity.configure(rule)
         describe(context, rule)
         return 1
+    }
+
+    private fun copy(context: CommandContext<ServerCommandSource>): Int {
+        val player = context.source.player ?: return fail(context, "Only a player has something to paste with")
+        val rule = lookedAtBlock(context)?.rule ?: return fail(context, "Look at a score block that has a rule, within $REACH_BLOCKS blocks")
+        clipboard[player.uuid] = rule
+        say(context, "Copied: ${rule.summary()}", Formatting.AQUA)
+        return 1
+    }
+
+    private fun paste(context: CommandContext<ServerCommandSource>): Int {
+        val player = context.source.player ?: return fail(context, "Only a player has something to paste")
+        val rule = clipboard[player.uuid] ?: return fail(context, "Copy a rule first, with /score-block copy")
+        val entity = lookedAtBlock(context) ?: return fail(context, NOT_LOOKING_AT_ONE)
+        entity.configure(rule)
+        describe(context, rule)
+        return 1
+    }
+
+    private fun list(context: CommandContext<ServerCommandSource>, radius: Int): Int {
+        val player = context.source.player ?: return fail(context, "Only a player has a place to look around")
+        val blocks = ScoreBlockScanner.near(context.source.world, player.blockPos, radius)
+        say(context, "${blocks.size} score blocks within $radius blocks, in loaded chunks", Formatting.AQUA)
+        blocks.take(MAX_LISTED).forEach { block ->
+            val rule = block.rule
+            val (text, format) = when {
+                rule == null -> "no rule yet" to Formatting.YELLOW
+                rule.problem() != null -> "does not work: ${rule.problem()}" to Formatting.RED
+                else -> rule.summary() to Formatting.GREEN
+            }
+            say(context, "${block.pos.x} ${block.pos.y} ${block.pos.z}${if (block.isPowered()) " (powered)" else ""}: $text", format)
+        }
+        if (blocks.size > MAX_LISTED) {
+            say(context, "...and ${blocks.size - MAX_LISTED} more, the nearest are listed", Formatting.GRAY)
+        }
+        return blocks.size
+    }
+
+    private fun tracked(context: CommandContext<ServerCommandSource>): Int {
+        val tracked = ScoreBlockRuntime.tracked ?: return fail(context, "The server has not finished starting")
+        val objectives = tracked.all()
+        say(context, "${objectives.size} tracked objectives (what asked for each is only known since the server started)", Formatting.AQUA)
+        objectives.forEach { objective ->
+            val origins = tracked.originsOf(objective)
+            say(context, "$objective: ${if (origins.isEmpty()) "from the world's file" else origins.take(MAX_ORIGINS).joinToString()}", Formatting.GRAY)
+        }
+        return objectives.size
     }
 
     private fun resetFired(context: CommandContext<ServerCommandSource>): Int {
@@ -188,7 +242,13 @@ class ScoreBlockCommand {
         return 0
     }
 
+    private val clipboard = ConcurrentHashMap<UUID, ScoreRule>()
+
     private companion object {
+        const val DEFAULT_LIST_RADIUS = 32
+        const val MAX_LIST_RADIUS = 128
+        const val MAX_LISTED = 20
+        const val MAX_ORIGINS = 5
         const val NOT_LOOKING_AT_ONE = "Look at a score block, within $REACH_BLOCKS blocks"
     }
 }

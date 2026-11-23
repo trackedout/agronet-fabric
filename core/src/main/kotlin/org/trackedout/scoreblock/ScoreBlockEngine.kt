@@ -120,8 +120,8 @@ class ScoreBlockEngine(
             candidates[index].filter { it in admitted }.forEach { holder ->
                 val failure = effect.condition?.failure(holder, environment)
                 if (failure == null) {
-                    changes += apply(effect, holder)
-                    effect.also.forEach { changes += apply(effect, it) }
+                    changes += apply(effect, holder, request)
+                    effect.also.forEach { changes += apply(effect, it, request) }
                 } else {
                     skipped += failure
                 }
@@ -207,10 +207,10 @@ class ScoreBlockEngine(
         return selector.limit?.let { sorted.take(it) } ?: sorted
     }
 
-    private fun apply(effect: ResolvedEffect, holder: String): ScoreChange {
+    private fun apply(effect: ResolvedEffect, holder: String, request: FireRequest): ScoreChange {
         scoreboard.createObjective(effect.objective)
         if (effect.track) {
-            tracked.add(effect.objective)
+            tracked.add(effect.objective, request.blockKey)
         }
 
         val current = scoreboard.scoreOf(holder, effect.objective) ?: 0

@@ -17,6 +17,8 @@ import org.trackedout.scoreblock.rule.ScoreRule
 import org.trackedout.scoreblock.net.OpenScoreBlockEditor
 import org.trackedout.scoreblock.net.RequestScoreBlockEditor
 import org.trackedout.scoreblock.net.SaveScoreRule
+import org.trackedout.scoreblock.net.ScoreBlockOverview
+import org.trackedout.scoreblock.net.SetScoreBlockOverview
 import org.trackedout.scoreblock.net.ScoreBlockActivity
 import org.trackedout.scoreblock.net.SetScoreBlockDebug
 import org.trackedout.scoreblock.net.TestScoreBlock
@@ -31,9 +33,12 @@ object AgronetClient : ClientModInitializer {
 
     override fun onInitializeClient() {
         ScoreBlockDebugMode.registerKey()
+        ScoreBlockOverviewMode.registerKey()
         PayloadTypeRegistry.playS2C().register(OpenScoreBlockEditor.ID, OpenScoreBlockEditor.CODEC)
         PayloadTypeRegistry.playS2C().register(ScoreBlockActivity.ID, ScoreBlockActivity.CODEC)
         PayloadTypeRegistry.playC2S().register(SetScoreBlockDebug.ID, SetScoreBlockDebug.CODEC)
+        PayloadTypeRegistry.playS2C().register(ScoreBlockOverview.ID, ScoreBlockOverview.CODEC)
+        PayloadTypeRegistry.playC2S().register(SetScoreBlockOverview.ID, SetScoreBlockOverview.CODEC)
         PayloadTypeRegistry.playC2S().register(RequestScoreBlockEditor.ID, RequestScoreBlockEditor.CODEC)
         PayloadTypeRegistry.playC2S().register(SaveScoreRule.ID, SaveScoreRule.CODEC)
         PayloadTypeRegistry.playC2S().register(TestScoreBlock.ID, TestScoreBlock.CODEC)
@@ -46,10 +51,21 @@ object AgronetClient : ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(ScoreBlockActivity.ID) { payload, context ->
             ScoreBlockDebugMode.show(context.client(), payload)
         }
-        ClientPlayConnectionEvents.JOIN.register { _, _, _ -> ScoreBlockDebugMode.askServer() }
+        ClientPlayNetworking.registerGlobalReceiver(ScoreBlockOverview.ID) { payload, _ -> ScoreBlockOverviewMode.update(payload) }
+        ClientPlayConnectionEvents.DISCONNECT.register { _, _ ->
+            ScoreBlockOverviewMode.clear()
+            ScoreBlockHighlights.clear()
+        }
+        ClientPlayConnectionEvents.JOIN.register { _, _, _ ->
+            ScoreBlockDebugMode.askServer()
+            ScoreBlockOverviewMode.askServer()
+        }
         WorldRenderEvents.AFTER_TRANSLUCENT.register(ScoreBlockHighlights::render)
 
         ClientTickEvents.END_CLIENT_TICK.register { client ->
+            while (ScoreBlockOverviewMode.toggleKey.wasPressed()) {
+                ScoreBlockOverviewMode.toggle(client)
+            }
             while (ScoreBlockDebugMode.toggleKey.wasPressed()) {
                 ScoreBlockDebugMode.toggle(client)
             }

@@ -84,6 +84,47 @@ data class SetScoreBlockDebug(val enabled: Boolean) : CustomPayload {
     }
 }
 
+/** What state a score block is in, for the overview that builders can switch on */
+enum class OverviewStatus { OK, NO_RULE, INVALID }
+
+/** One score block of the overview */
+data class OverviewEntry(val pos: BlockPos, val powered: Boolean, val status: OverviewStatus) {
+    companion object {
+        val CODEC: PacketCodec<RegistryByteBuf, OverviewEntry> = PacketCodec.tuple(
+            BlockPos.PACKET_CODEC, OverviewEntry::pos,
+            PacketCodecs.BOOLEAN, OverviewEntry::powered,
+            PacketCodecs.STRING.xmap({ OverviewStatus.valueOf(it) }, { it.name }), OverviewEntry::status,
+            ::OverviewEntry,
+        )
+    }
+}
+
+/** The score blocks near the player, sent every half second to a player who switched the overview on */
+data class ScoreBlockOverview(val entries: List<OverviewEntry>) : CustomPayload {
+    override fun getId(): CustomPayload.Id<ScoreBlockOverview> = ID
+
+    companion object {
+        val ID: CustomPayload.Id<ScoreBlockOverview> = CustomPayload.Id(Identifier.of(NAMESPACE, "score_block_overview"))
+        val CODEC: PacketCodec<RegistryByteBuf, ScoreBlockOverview> = PacketCodec.tuple(
+            OverviewEntry.CODEC.collect(PacketCodecs.toList()), ScoreBlockOverview::entries,
+            ::ScoreBlockOverview,
+        )
+    }
+}
+
+/** The player wants the [ScoreBlockOverview], or no longer wants it */
+data class SetScoreBlockOverview(val enabled: Boolean) : CustomPayload {
+    override fun getId(): CustomPayload.Id<SetScoreBlockOverview> = ID
+
+    companion object {
+        val ID: CustomPayload.Id<SetScoreBlockOverview> = CustomPayload.Id(Identifier.of(NAMESPACE, "set_score_block_overview"))
+        val CODEC: PacketCodec<RegistryByteBuf, SetScoreBlockOverview> = PacketCodec.tuple(
+            PacketCodecs.BOOLEAN, SetScoreBlockOverview::enabled,
+            ::SetScoreBlockOverview,
+        )
+    }
+}
+
 /** The editor saved a rule for the score block at [pos] */
 data class SaveScoreRule(val pos: BlockPos, val ruleJson: String) : CustomPayload {
     override fun getId(): CustomPayload.Id<SaveScoreRule> = ID

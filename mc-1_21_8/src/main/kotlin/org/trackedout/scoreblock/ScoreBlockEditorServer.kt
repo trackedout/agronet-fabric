@@ -1,17 +1,25 @@
 package org.trackedout.scoreblock
 
 import me.lucko.fabric.api.permissions.v0.Permissions
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking
+import net.minecraft.server.MinecraftServer
 import net.minecraft.server.command.ServerCommandSource
 import net.minecraft.server.network.ServerPlayerEntity
+import net.minecraft.server.world.ServerWorld
 import net.minecraft.text.Text
 import net.minecraft.util.Formatting
 import net.minecraft.util.math.BlockPos
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import org.trackedout.RunContext
 import org.trackedout.isSandboxServer
 import org.trackedout.scoreblock.rule.ScoreRule
 import org.trackedout.scoreblock.net.OpenScoreBlockEditor
+import org.trackedout.scoreblock.net.OverviewEntry
+import org.trackedout.scoreblock.net.ScoreBlockOverview
+import org.trackedout.scoreblock.net.SetScoreBlockOverview
 import org.trackedout.scoreblock.net.RequestScoreBlockEditor
 import org.trackedout.scoreblock.net.SaveScoreRule
 import org.trackedout.scoreblock.net.ScoreBlockActivity
@@ -22,6 +30,10 @@ private const val OPERATOR_PERMISSION_LEVEL = 2
 
 /** Grants editing score blocks without being an operator */
 const val EDIT_PERMISSION = "agronet.scoreblock.edit"
+
+private const val OVERVIEW_INTERVAL_TICKS = 10
+private const val OVERVIEW_RADIUS_BLOCKS = 48
+private const val OVERVIEW_MAX_ENTRIES = 200
 private const val MAX_EDIT_DISTANCE_BLOCKS = 8.0
 
 /**
@@ -33,6 +45,10 @@ object ScoreBlockEditorServer {
         PayloadTypeRegistry.playS2C().register(OpenScoreBlockEditor.ID, OpenScoreBlockEditor.CODEC)
         PayloadTypeRegistry.playS2C().register(ScoreBlockActivity.ID, ScoreBlockActivity.CODEC)
         PayloadTypeRegistry.playC2S().register(SetScoreBlockDebug.ID, SetScoreBlockDebug.CODEC)
+        PayloadTypeRegistry.playS2C().register(ScoreBlockOverview.ID, ScoreBlockOverview.CODEC)
+        PayloadTypeRegistry.playC2S().register(SetScoreBlockOverview.ID, SetScoreBlockOverview.CODEC)
+        ServerPlayNetworking.registerGlobalReceiver(SetScoreBlockOverview.ID) { payload, context -> watchOverview(context.player(), payload) }
+        ServerTickEvents.END_SERVER_TICK.register(::sendOverviews)
         PayloadTypeRegistry.playC2S().register(RequestScoreBlockEditor.ID, RequestScoreBlockEditor.CODEC)
         PayloadTypeRegistry.playC2S().register(SaveScoreRule.ID, SaveScoreRule.CODEC)
         PayloadTypeRegistry.playC2S().register(TestScoreBlock.ID, TestScoreBlock.CODEC)
@@ -56,6 +72,24 @@ object ScoreBlockEditorServer {
         }
         ServerPlayNetworking.send(player, OpenScoreBlockEditor(pos, entity.rule?.toJson().orEmpty()))
         return true
+    }
+
+    private val overviewWatchers: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
+
+    private fun watchOverview(player: ServerPlayerEntity, payload: SetScoreBlockOverview) {
+        if (payload.enabled && canEdit(player.commandSource)) overviewWatchers.add(player.uuid) else overviewWatchers.remove(player.uuid)
+    }
+
+    private fun sendOverviews(server: MinecraftServer) {
+        if (overviewWatchers.isEmpty() || server.ticks % OVERVIEW_INTERVAL_TICKS != 0) {
+            return
+        }
+        server.playerManager.playerList.filter { it.uuid in overviewWatchers }.forEach { player ->
+            val entries = ScoreBlockScanner.near(player.world as ServerWorld, player.blockPos, OVERVIEW_RADIUS_BLOCKS)
+                .take(OVERVIEW_MAX_ENTRIES)
+                .map { OverviewEntry(it.pos.toImmutable(), it.isPowered(), it.status()) }
+            ServerPlayNetworking.send(player, ScoreBlockOverview(entries))
+        }
     }
 
     private fun watch(player: ServerPlayerEntity, payload: SetScoreBlockDebug) {

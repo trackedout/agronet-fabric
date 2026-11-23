@@ -214,7 +214,9 @@ A rule can do more than the one change above. All of it is optional and a rule w
 - `once` (`never`, `per-run`, `per-player`) and `playerCooldownTicks`. Their state is in the `RunLedger`, not in the block, and a new run (a new `runId`) clears it. A sandbox has no new run: use `/score-block reset-fired`. `/score-block test` ignores and does not use up `once` and the cooldowns.
 - `version` is the format version (1). A rule with a newer version does not work and is kept as it is. A rule this Agronet cannot parse is also written back unchanged.
 
-`/score-block set rule <json>` stores a whole rule and refuses one with a problem. `/score-block set once|player-cooldown` and `reset-fired` cover the rest. The editor screen shows only the single-effect fields. It keeps and does not edit the rest, and says so.
+Tools for many blocks: `/score-block list [radius]` lists the blocks in loaded chunks around you with their rule or what is wrong with it, `copy` and `paste` move the rule of the block you look at to another one, `tracked` shows which blocks made each objective tracked since the server started. The client mod has an overview (key U by default, `ScoreBlockOverviewMode`) that boxes every score block within 48 blocks: blue powered, grey idle, yellow no rule, red invalid rule. The editor has a JSON button for everything the form does not show.
+
+`/score-block set rule <json>` stores a whole rule and refuses one with a problem. `/score-block set once|player-cooldown` and `reset-fired` cover the rest. The editor form shows only the single-effect fields and keeps the rest when it saves.
 
 The block creates its objective when it first fires. A tracked objective (the default) is stored in dunga-dunga under the run's league each time the block fires, and again for every player who leaves. The tracked objectives are listed in `<world>/data/agronet-tracked-objectives.json`. A sandbox has no run, so there the scoreboard changes but nothing is stored.
 

@@ -42,4 +42,21 @@ class TrackedObjectivesTest {
 
         assertEquals(listOf("tracked.json"), Files.list(file.parent).use { files -> files.map { it.fileName.toString() }.toList() })
     }
+
+    @Test
+    fun `an objective remembers what asked for it since the server started`() {
+        val tracked = TrackedObjectives(file)
+
+        tracked.add("hh.served", "world@1,2,3")
+        tracked.add("hh.served", "world@4,5,6")
+
+        assertEquals(setOf("world@1,2,3", "world@4,5,6"), tracked.originsOf("hh.served"))
+    }
+
+    @Test
+    fun `an objective from the file has no origin until something asks for it`() {
+        TrackedObjectives(file).add("hh.served")
+
+        assertEquals(emptySet<String>(), TrackedObjectives(file).originsOf("hh.served"))
+    }
 }

@@ -191,4 +191,9 @@ class ScoreRuleFormatTest {
         assertEquals("The minimum pulse cannot be negative", ScoreRule("a", minPulseTicks = -1).problem())
         assertEquals("The fire limits cannot be negative", ScoreRule("a", maxFires = -1).problem())
     }
+
+    @Test
+    fun `the readable json reads back as the same rule`() {
+        assertEquals(everything, ScoreRule.fromJson(everything.toPrettyJson()))
+    }
 }

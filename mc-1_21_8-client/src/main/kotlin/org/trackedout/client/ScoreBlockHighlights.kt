@@ -7,6 +7,9 @@ import net.minecraft.client.render.VertexRendering
 import net.minecraft.util.Util
 import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.Box
+import net.minecraft.util.math.Vec3d
+import org.trackedout.scoreblock.net.OverviewEntry
+import org.trackedout.scoreblock.net.OverviewStatus
 import org.trackedout.scoreblock.net.ActivityKind
 import java.util.concurrent.ConcurrentHashMap
 
@@ -19,7 +22,13 @@ private enum class Tint(val red: Float, val green: Float, val blue: Float) {
     FIRED(0.2f, 1.0f, 0.2f),
     NOT_FIRED(1.0f, 0.7f, 0.1f),
     SIGNAL(0.4f, 0.7f, 1.0f),
+    POWERED(0.3f, 0.6f, 1.0f),
+    IDLE(0.7f, 0.7f, 0.7f),
+    NO_RULE(1.0f, 0.9f, 0.2f),
+    INVALID(1.0f, 0.2f, 0.2f),
 }
+
+private const val OVERVIEW_STRENGTH = 0.6f
 
 private data class DrawnBox(val box: Box, val tint: Tint, val strength: Float)
 
@@ -43,16 +52,19 @@ object ScoreBlockHighlights {
 
     fun render(context: WorldRenderContext) {
         highlights.entries.removeIf { !isLive(it.value) }
-        if (highlights.isEmpty()) {
+        val overview = ScoreBlockOverviewMode.entries
+        if (highlights.isEmpty() && overview.isEmpty()) {
             return
         }
 
         val consumers = context.consumers() ?: return
         val matrices = context.matrixStack() ?: return
         val camera = context.camera().pos
-        val boxes = highlights.map { (pos, highlight) ->
+        val boxes = overview.map { entry ->
+            DrawnBox(boxAround(entry.pos, camera), overviewTint(entry), OVERVIEW_STRENGTH)
+        } + highlights.map { (pos, highlight) ->
             val strength = 1f - ((Util.getMeasuringTimeMs() - highlight.startedAt).toFloat() / highlight.lasts).coerceIn(0f, 1f)
-            DrawnBox(Box(pos).expand(OUTLINE_GROWTH).offset(-camera.x, -camera.y, -camera.z), highlight.tint, strength)
+            DrawnBox(boxAround(pos, camera), highlight.tint, strength)
         }
 
         // Asking for another layer's buffer ends the one before it, so each layer is drawn completely in turn
@@ -68,6 +80,15 @@ object ScoreBlockHighlights {
             draw(RenderLayer.getDebugFilledBox())
             draw(RenderLayer.getLines())
         }
+    }
+
+    private fun boxAround(pos: BlockPos, camera: Vec3d) = Box(pos).expand(OUTLINE_GROWTH).offset(-camera.x, -camera.y, -camera.z)
+
+    private fun overviewTint(entry: OverviewEntry) = when {
+        entry.status == OverviewStatus.INVALID -> Tint.INVALID
+        entry.status == OverviewStatus.NO_RULE -> Tint.NO_RULE
+        entry.powered -> Tint.POWERED
+        else -> Tint.IDLE
     }
 
     private fun isLive(highlight: Highlight) = Util.getMeasuringTimeMs() - highlight.startedAt < highlight.lasts
