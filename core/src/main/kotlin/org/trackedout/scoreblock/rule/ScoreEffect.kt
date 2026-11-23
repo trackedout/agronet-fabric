@@ -65,6 +65,9 @@ data class ResolvedEffect(
             ScoreOperation.MAX -> "Raise $objective to at least $amount"
             ScoreOperation.COPY -> "Set $objective to ${from?.objective}"
             ScoreOperation.ADD_FROM -> "Add ${from?.objective} to $objective"
+            ScoreOperation.REMOVE_FROM -> "Take ${from?.objective} off $objective"
+            ScoreOperation.MULTIPLY -> "Multiply $objective by ${from?.objective}"
+            ScoreOperation.MODULO -> "Keep $objective modulo ${from?.objective}"
         }
         val credited = when (target) {
             ScoreTarget.CLAIM_OWNER -> "the claim owner"

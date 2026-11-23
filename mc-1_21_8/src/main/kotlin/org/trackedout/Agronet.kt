@@ -19,6 +19,7 @@ import org.trackedout.run.RunClaimLoader
 import org.trackedout.run.ScorePublisher
 import org.trackedout.scoreblock.ScoreBlockEditorServer
 import org.trackedout.scoreblock.ScoreBlockRuntime
+import org.trackedout.scoreblock.VanillaRuleOutputs
 import org.trackedout.scoreblock.ScoreBlocks
 import org.trackedout.tasks.ApiTaskStore
 import org.trackedout.tasks.NOTHING_TO_PREPARE
@@ -50,15 +51,16 @@ object Agronet : ModInitializer {
         ProxyMessage.register()
         ScoreBlocks.register()
         ScoreBlockEditorServer.register()
-        registerCommands(environment, apis, eventsApi)
+        val gameEvents = GameEventLog { eventsApi.eventsPost(it) }
+        registerCommands(environment, apis, gameEvents)
         registerPlayerEvents(apis, heartbeat)
-        registerServerEvents(apis, eventsApi, heartbeat, publisher)
+        registerServerEvents(apis, eventsApi, gameEvents, heartbeat, publisher)
 
         logger.info("Agronet for Minecraft 1.21.8 online (server ${RunContext.serverName})")
     }
 
-    private fun registerCommands(environment: AgronetEnvironment, apis: ApiClients, eventsApi: EventsApiWithContext) {
-        val logEvent = LogEventCommand(GameEventLog { eventsApi.eventsPost(it) }, PooledAsyncRunner, ::syncAllPlayers)
+    private fun registerCommands(environment: AgronetEnvironment, apis: ApiClients, gameEvents: GameEventLog) {
+        val logEvent = LogEventCommand(gameEvents, PooledAsyncRunner, ::syncAllPlayers)
         val snapshot = SnapshotCommand(RunContext.serverName, environment.worldSlug ?: environment.leagueSlug.orEmpty())
         val scoreBlock = ScoreBlockCommand()
 
@@ -93,14 +95,14 @@ object Agronet : ModInitializer {
         ServerPlayConnectionEvents.DISCONNECT.register(sessions)
     }
 
-    private fun registerServerEvents(apis: ApiClients, eventsApi: EventsApiWithContext, heartbeat: ServerHeartbeat, publisher: ScorePublisher) {
+    private fun registerServerEvents(apis: ApiClients, eventsApi: EventsApiWithContext, gameEvents: GameEventLog, heartbeat: ServerHeartbeat, publisher: ScorePublisher) {
         ServerTickEvents.START_SERVER_TICK.register { server ->
             val names = server.playerManager.playerList.map { it.nameForScoreboard }
             roster.update(all = names, active = names)
         }
 
         ServerLifecycleEvents.SERVER_STARTED.register { server ->
-            ScoreBlockRuntime.start(server, publisher, PooledAsyncRunner)
+            ScoreBlockRuntime.start(server, publisher, PooledAsyncRunner, VanillaRuleOutputs(server, gameEvents, ::syncAllPlayers))
 
             val taskRunner = TaskRunner(
                 ApiTaskStore(apis.tasks),

@@ -31,6 +31,15 @@ enum class ScoreOperation(val jsonName: String, val needsSource: Boolean = false
 
     /** Adds the `from` score to the score */
     @SerialName("add-from") ADD_FROM("add-from", needsSource = true),
+
+    /** Takes the `from` score off the score */
+    @SerialName("remove-from") REMOVE_FROM("remove-from", needsSource = true),
+
+    /** Multiplies the score by the `from` score */
+    @SerialName("multiply") MULTIPLY("multiply", needsSource = true),
+
+    /** Keeps the remainder of dividing the score by the `from` score, as vanilla does. Dividing by 0 changes nothing. */
+    @SerialName("modulo") MODULO("modulo", needsSource = true),
 }
 
 /** Who a score block credits when it fires. A redstone signal has no activating player, so the block has to say. */
@@ -86,22 +95,45 @@ data class ScoreRule(
     @EncodeDefault(EncodeDefault.Mode.NEVER) val once: Once = Once.NEVER,
     /** The time a player must wait before this block credits them again, 0 for none */
     @EncodeDefault(EncodeDefault.Mode.NEVER) val playerCooldownTicks: Int = 0,
+    /** Events stored in dunga-dunga when the block credits someone, which `/log-event` also stores */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val events: List<RuleEvent> = emptyList(),
+    /** Chat lines for the players who are credited, with `&` color codes and `{player}` */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val messages: List<String> = emptyList(),
+    /** Advancements granted to the players who are credited */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val advancements: List<RuleAdvancement> = emptyList(),
     /** The version of the rule format, so that an older Agronet can tell it cannot read the rule */
     val version: Int = FORMAT_VERSION,
 ) {
-    fun resolvedEffects(): List<ResolvedEffect> =
-        effects.ifEmpty { listOf(ScoreEffect(objective, operation, amount)) }.map { effect ->
-            ResolvedEffect(
-                effect.objective, effect.operation, effect.amount, effect.from,
-                effect.target ?: target, effect.radius ?: radius, effect.holder ?: holder, effect.track ?: track, effect.condition,
-            )
+    /** True when the block does something other than change scores, so that it needs no objective */
+    fun hasOutputs(): Boolean = events.isNotEmpty() || messages.isNotEmpty() || advancements.isNotEmpty()
+
+    /**
+     * The changes the block makes. A block that only has outputs, such as an event, makes none, and the rule's own
+     * target says who gets them, see [creditTarget].
+     */
+    fun resolvedEffects(): List<ResolvedEffect> {
+        val scoreEffects = when {
+            effects.isNotEmpty() -> effects
+            objective.isBlank() && hasOutputs() -> emptyList()
+            else -> listOf(ScoreEffect(objective, operation, amount))
         }
+        return scoreEffects.map { resolve(it) }
+    }
+
+    /** Who a block with outputs and no changes credits */
+    fun creditTarget(): ResolvedEffect = resolve(ScoreEffect(objective = "unused"))
+
+    private fun resolve(effect: ScoreEffect) = ResolvedEffect(
+        effect.objective, effect.operation, effect.amount, effect.from,
+        effect.target ?: target, effect.radius ?: radius, effect.holder ?: holder, effect.track ?: track, effect.condition,
+    )
 
     /** True when the rule does more than the one change that [objective], [operation] and [amount] describe */
-    fun hasAdvancedFields(): Boolean = effects.isNotEmpty() || condition != null || once != Once.NEVER || playerCooldownTicks != 0
+    fun hasAdvancedFields(): Boolean =
+        effects.isNotEmpty() || condition != null || once != Once.NEVER || playerCooldownTicks != 0 || hasOutputs()
 
     /** Why the rule cannot be used, or null when it can */
-    fun problem(): String? = formatProblem() ?: effectProblem() ?: condition?.problem()
+    fun problem(): String? = formatProblem() ?: effectProblem() ?: outputProblem() ?: condition?.problem()
 
     private fun formatProblem(): String? = when {
         version > FORMAT_VERSION -> "The rule is from a newer Agronet (rule version $version, this one reads up to $FORMAT_VERSION)"
@@ -115,6 +147,11 @@ data class ScoreRule(
         resolvedEffects().withIndex().firstNotNullOfOrNull { (index, effect) ->
             effect.problem()?.let { if (effects.isEmpty()) it else "Effect ${index + 1}: $it" }
         }
+
+    private fun outputProblem(): String? =
+        events.firstNotNullOfOrNull { it.problem() }
+            ?: messages.firstNotNullOfOrNull { if (it.isBlank() || it.length > MAX_MESSAGE_LENGTH) "A message must have 1 to $MAX_MESSAGE_LENGTH characters" else null }
+            ?: advancements.firstNotNullOfOrNull { it.problem() }
 
     /** One line for the person configuring the block */
     fun summary(): String {
@@ -135,14 +172,22 @@ data class ScoreRule(
             synced,
         )
         val gate = condition?.let { " only if ${it.describe()}" }.orEmpty()
-        return "${resolved.joinToString("; ") { it.summary() }}$gate (${limits.joinToString(", ")})"
+        val doing = (resolved.map { it.summary() } + outputSummaries()).joinToString("; ")
+        return "$doing$gate (${limits.joinToString(", ")})"
     }
+
+    private fun outputSummaries(): List<String> = listOfNotNull(
+        events.takeIf { it.isNotEmpty() }?.let { "Log ${it.joinToString { event -> event.name }}" },
+        messages.takeIf { it.isNotEmpty() }?.let { "Tell ${it.size} message(s)" },
+        advancements.takeIf { it.isNotEmpty() }?.let { "Grant ${it.joinToString { advancement -> advancement.id }}" },
+    )
 
     fun toJson(): String = JSON.encodeToString(serializer(), this)
 
     companion object {
         const val DEFAULT_RADIUS = 16
         const val MAX_RADIUS = 128
+        const val MAX_MESSAGE_LENGTH = 256
 
         /** The newest rule format this Agronet reads */
         const val FORMAT_VERSION = 1

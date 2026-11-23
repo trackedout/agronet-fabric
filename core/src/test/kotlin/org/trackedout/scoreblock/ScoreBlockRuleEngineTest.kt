@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.trackedout.RunContext
+import org.trackedout.client.models.Event
 import org.trackedout.client.models.Score
 import org.trackedout.run.ScorePublisher
 import org.trackedout.run.ScoreboardAccess
@@ -21,6 +22,8 @@ import org.trackedout.scoreblock.rule.GameIs
 import org.trackedout.scoreblock.rule.HasTag
 import org.trackedout.scoreblock.rule.Not
 import org.trackedout.scoreblock.rule.Once
+import org.trackedout.scoreblock.rule.RuleAdvancement
+import org.trackedout.scoreblock.rule.RuleEvent
 import org.trackedout.scoreblock.rule.OnTeam
 import org.trackedout.scoreblock.rule.RunIs
 import org.trackedout.scoreblock.rule.ScoreComparedWithScore
@@ -58,6 +61,24 @@ class ScoreBlockRuleEngineTest {
         override fun isOnTeam(player: String, team: String) = (player to team) in teams
     }
 
+    private class FakeOutputs : RuleOutputs {
+        val told = mutableListOf<Pair<String, String>>()
+        val granted = mutableListOf<Triple<String, String, String?>>()
+        val events = mutableListOf<Event>()
+        override fun tell(player: String, message: String) {
+            told += player to message
+        }
+
+        override fun grantAdvancement(player: String, advancement: String, criterion: String?) {
+            granted += Triple(player, advancement, criterion)
+        }
+
+        override fun storeEvent(event: Event) {
+            events += event
+        }
+    }
+
+    private val outputs = FakeOutputs()
     private val scoreboard = FakeScoreboard()
     private val players = FakePlayers()
     private val stored = mutableListOf<Score>()
@@ -68,7 +89,7 @@ class ScoreBlockRuleEngineTest {
     fun setUp() {
         engine = ScoreBlockEngine(
             scoreboard, ScorePublisher { stored += it }, TrackedObjectives(directory.resolve("tracked.json")), players,
-            RunLedger(), async = { it() },
+            RunLedger(), outputs, async = { it() },
         )
         RunContext.initialized = true
         RunContext.runLeague = "hungry-hermits"
@@ -391,5 +412,110 @@ class ScoreBlockRuleEngineTest {
         fire(rule)
 
         assertTrue(score("Ann", "hh.first") == 2)
+    }
+
+    @Test
+    fun `a block stores an event for each player it credits`() {
+        val rule = ScoreRule("hh.served", target = ScoreTarget.RUN_PLAYERS, events = listOf(RuleEvent("hh-served", count = 2, metadata = mapOf("dish" to "soup"))))
+
+        engine.fire(rule, FireRequest("block-1", 0, x = 1.5, y = 2.5, z = 3.5)) { emptyList() }
+
+        assertEquals(
+            listOf(
+                Event(name = "hh-served", player = "Ann", count = 2, x = 1.5, y = 2.5, z = 3.5, metadata = mapOf("dish" to "soup", "source" to "score-block", "block" to "block-1")),
+                Event(name = "hh-served", player = "Bob", count = 2, x = 1.5, y = 2.5, z = 3.5, metadata = mapOf("dish" to "soup", "source" to "score-block", "block" to "block-1")),
+            ),
+            outputs.events,
+        )
+    }
+
+    @Test
+    fun `a block that only stores an event changes no score`() {
+        fire(ScoreRule(events = listOf(RuleEvent("hh-opened"))))
+
+        assertEquals(listOf("hh-opened" to "Ann"), outputs.events.map { it.name to it.player })
+        assertEquals(emptyMap<Pair<String, String>, Int>(), scoreboard.scores)
+    }
+
+    @Test
+    fun `an event that is not per player is stored once for the block`() {
+        fire(ScoreRule("hh.served", target = ScoreTarget.RUN_PLAYERS, events = listOf(RuleEvent("hh-served", perPlayer = false))))
+
+        assertEquals(listOf("@"), outputs.events.map { it.player })
+    }
+
+    @Test
+    fun `a block that credits only a holder stores its event for the block`() {
+        fire(ScoreRule("hh.day", target = ScoreTarget.HOLDER, holder = "\$game", events = listOf(RuleEvent("hh-day"))))
+
+        assertEquals(listOf("@"), outputs.events.map { it.player })
+    }
+
+    @Test
+    fun `no event is stored when nobody is credited`() {
+        scoreboard.scores["Ann" to "x"] = 5
+
+        fire(ScoreRule("a", condition = ScoreIs("x", Comparison.EQUAL, 0), events = listOf(RuleEvent("never"))))
+
+        assertEquals(emptyList<Event>(), outputs.events)
+    }
+
+    @Test
+    fun `a test sends the messages but stores no event and grants no advancement`() {
+        val rule = ScoreRule("a", messages = listOf("hi"), events = listOf(RuleEvent("e")), advancements = listOf(RuleAdvancement("hh:start")))
+
+        val result = fire(rule, mode = FireMode.TEST)
+
+        assertEquals(listOf(listOf("Ann" to "hi"), emptyList(), emptyList()), listOf(outputs.told, outputs.events, outputs.granted))
+        assertEquals(listOf("skipped in a test: event e", "skipped in a test: advancement hh:start"), result.notes)
+    }
+
+    @Test
+    fun `a message names the player and goes to players only`() {
+        fire(ScoreRule("hh.served", target = ScoreTarget.RUN_PLAYERS, messages = listOf("&aWell done {player}")))
+        fire(ScoreRule("hh.day", target = ScoreTarget.HOLDER, holder = "\$game", messages = listOf("not sent")))
+
+        assertEquals(listOf("Ann" to "&aWell done Ann", "Bob" to "&aWell done Bob"), outputs.told)
+    }
+
+    @Test
+    fun `an advancement is granted to every credited player`() {
+        fire(ScoreRule("hh.served", target = ScoreTarget.RUN_PLAYERS, advancements = listOf(RuleAdvancement("hh:cook", "served"))))
+
+        assertEquals(listOf(Triple("Ann", "hh:cook", "served"), Triple("Bob", "hh:cook", "served")), outputs.granted)
+    }
+
+    @Test
+    fun `remove-from, multiply and modulo use the from score`() {
+        scoreboard.scores["Ann" to "hh.a"] = 10
+        scoreboard.scores["Ann" to "hh.b"] = 3
+        scoreboard.scores["Ann" to "hh.c"] = 10
+        scoreboard.scores["\$game" to "hh.k"] = 4
+
+        fire(
+            ruleWith(
+                ScoreEffect("hh.a", ScoreOperation.REMOVE_FROM, from = ScoreSource("hh.k", "\$game")),
+                ScoreEffect("hh.b", ScoreOperation.MULTIPLY, from = ScoreSource("hh.k", "\$game")),
+                ScoreEffect("hh.c", ScoreOperation.MODULO, from = ScoreSource("hh.k", "\$game")),
+            ),
+        )
+
+        assertEquals(listOf(6, 12, 2), listOf(score("Ann", "hh.a"), score("Ann", "hh.b"), score("Ann", "hh.c")))
+    }
+
+    @Test
+    fun `modulo by 0 changes nothing and a negative score keeps vanilla's sign`() {
+        scoreboard.scores["Ann" to "hh.a"] = 7
+        scoreboard.scores["Ann" to "hh.b"] = -7
+        scoreboard.scores["\$game" to "hh.three"] = 3
+
+        fire(
+            ruleWith(
+                ScoreEffect("hh.a", ScoreOperation.MODULO, from = ScoreSource("hh.zero", "\$game")),
+                ScoreEffect("hh.b", ScoreOperation.MODULO, from = ScoreSource("hh.three", "\$game")),
+            ),
+        )
+
+        assertEquals(listOf(7, 2), listOf(score("Ann", "hh.a"), score("Ann", "hh.b")))
     }
 }

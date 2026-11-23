@@ -3,12 +3,14 @@ package org.trackedout.scoreblock
 import org.slf4j.LoggerFactory
 import org.trackedout.AsyncRunner
 import org.trackedout.RunContext
+import org.trackedout.client.models.Event
 import org.trackedout.run.ScorePublisher
 import org.trackedout.run.ScoreboardAccess
 import org.trackedout.scoreblock.rule.ConditionEnvironment
 import org.trackedout.scoreblock.rule.FiredScope
 import org.trackedout.scoreblock.rule.GameFlag
 import org.trackedout.scoreblock.rule.Once
+import org.trackedout.scoreblock.rule.RuleEvent
 import org.trackedout.scoreblock.rule.ResolvedEffect
 import org.trackedout.scoreblock.rule.ScoreOperation
 import org.trackedout.scoreblock.rule.ScoreRule
@@ -20,7 +22,12 @@ data class ScoreChange(val holder: String, val objective: String, val score: Int
 /**
  * What firing a rule did. [ignoredBecause] is set when nothing changed, and then [changes] is empty.
  */
-data class FireResult(val changes: List<ScoreChange> = emptyList(), val ignoredBecause: String? = null) {
+data class FireResult(
+    val changes: List<ScoreChange> = emptyList(),
+    val ignoredBecause: String? = null,
+    /** What the fire left out and why, for example the events of a test */
+    val notes: List<String> = emptyList(),
+) {
     val holders: List<String> get() = changes.map { it.holder }.distinct()
 
     fun describe(): String = changes.joinToString { "${it.holder} ${it.objective}=${it.score}" }
@@ -30,11 +37,21 @@ data class FireResult(val changes: List<ScoreChange> = emptyList(), val ignoredB
 enum class FireMode { NORMAL, TEST }
 
 /** Which block fires, and when. [blockKey] tells blocks apart, for what the [RunLedger] remembers. */
-data class FireRequest(val blockKey: String, val tick: Long, val mode: FireMode = FireMode.NORMAL) {
+data class FireRequest(
+    val blockKey: String,
+    val tick: Long,
+    val mode: FireMode = FireMode.NORMAL,
+    /** Where the block is, for the events it stores */
+    val x: Double = 0.0,
+    val y: Double = 0.0,
+    val z: Double = 0.0,
+) {
     companion object {
         val ANONYMOUS = FireRequest("", 0)
     }
 }
+
+private const val BLOCK_PLAYER = "@"
 
 /**
  * Applies a [ScoreRule] to the scoreboard, and stores the result in dunga-dunga while a run is going.
@@ -50,6 +67,7 @@ class ScoreBlockEngine(
     private val tracked: TrackedObjectives,
     private val players: PlayerFacts = PlayerFacts.Unknown,
     val ledger: RunLedger = RunLedger(),
+    private val outputs: RuleOutputs = RuleOutputs.None,
     private val async: AsyncRunner,
 ) {
     private val logger = LoggerFactory.getLogger("Agronet")
@@ -68,14 +86,16 @@ class ScoreBlockEngine(
         }
 
         val effects = rule.resolvedEffects()
+        val targets = effects.ifEmpty { listOf(rule.creditTarget()) }
         val nearbyByRadius = mutableMapOf<Int, List<String>>()
-        val candidates = effects.map { effect -> holdersOf(effect) { nearbyByRadius.getOrPut(it, { nearbyPlayers(it) }) } }
+        val candidates = targets.map { target -> holdersOf(target) { nearbyByRadius.getOrPut(it, { nearbyPlayers(it) }) } }
         val everyone = candidates.flatten().distinct()
         if (everyone.isEmpty()) {
-            val targets = effects.map { it.target.name.lowercase().replace('_', '-') }.distinct().joinToString()
-            logger.info("Score block has nobody to credit (target $targets)")
-            return ignored("nobody to credit for target $targets")
+            val names = targets.map { it.target.name.lowercase().replace('_', '-') }.distinct().joinToString()
+            logger.info("Score block has nobody to credit (target $names)")
+            return ignored("nobody to credit for target $names")
         }
+        val players = targets.indices.filter { targets[it].target != ScoreTarget.HOLDER }.flatMap { candidates[it] }.toSet()
 
         val environment = Environment(request)
         val refusals = everyone.associateWith { refusal(rule, it, request, environment) }
@@ -96,16 +116,38 @@ class ScoreBlockEngine(
                 }
             }
         }
-        if (changes.isEmpty()) {
+        val credited = if (effects.isEmpty()) admitted else changes.map { it.holder }.distinct()
+        if (credited.isEmpty()) {
             return ignored(skipped.distinct().joinToString("; "))
         }
 
         if (counting) {
-            ledger.recordFire(request.blockKey, changes.map { it.holder }.distinct(), request.tick)
+            ledger.recordFire(request.blockKey, credited, request.tick)
         }
-        logger.info("Score block changed ${changes.joinToString { "${it.holder} ${it.objective}=${it.score}" }}")
+        logger.info("Score block credited $credited: ${changes.joinToString { "${it.holder} ${it.objective}=${it.score}" }}")
         publishTracked(effects, changes)
-        return FireResult(changes)
+        val notes = deliverOutputs(rule, credited.filter { it in players }, request)
+        return FireResult(changes, notes = notes)
+    }
+
+    /** Sends the messages and advancements, stores the events. Returns what a test left out. */
+    private fun deliverOutputs(rule: ScoreRule, creditedPlayers: List<String>, request: FireRequest): List<String> {
+        creditedPlayers.forEach { player -> rule.messages.forEach { outputs.tell(player, it.replace("{player}", player)) } }
+        if (request.mode == FireMode.TEST) {
+            return rule.events.map { "skipped in a test: event ${it.name}" } + rule.advancements.map { "skipped in a test: advancement ${it.id}" }
+        }
+        creditedPlayers.forEach { player -> rule.advancements.forEach { outputs.grantAdvancement(player, it.id, it.criterion) } }
+        rule.events.forEach { event -> postEvent(event, creditedPlayers, request) }
+        return emptyList()
+    }
+
+    private fun postEvent(spec: RuleEvent, creditedPlayers: List<String>, request: FireRequest) {
+        val names = if (spec.perPlayer && creditedPlayers.isNotEmpty()) creditedPlayers else listOf(BLOCK_PLAYER)
+        val metadata = spec.metadata + mapOf("source" to "score-block", "block" to request.blockKey)
+        names.forEach { name ->
+            val event = Event(name = spec.name, player = name, count = spec.count, x = request.x, y = request.y, z = request.z, metadata = metadata)
+            async.run { outputs.storeEvent(event) }
+        }
     }
 
     private fun ignored(reason: String) = FireResult(ignoredBecause = reason)
@@ -159,6 +201,9 @@ class ScoreBlockEngine(
         ScoreOperation.MAX -> maxOf(current, effect.amount)
         ScoreOperation.COPY -> sourceScore(effect, holder)
         ScoreOperation.ADD_FROM -> current + sourceScore(effect, holder)
+        ScoreOperation.REMOVE_FROM -> current - sourceScore(effect, holder)
+        ScoreOperation.MULTIPLY -> current * sourceScore(effect, holder)
+        ScoreOperation.MODULO -> sourceScore(effect, holder).let { divisor -> if (divisor == 0) current else Math.floorMod(current, divisor) }
     }
 
     private fun sourceScore(effect: ResolvedEffect, holder: String): Int {

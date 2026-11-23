@@ -73,9 +73,10 @@ class ScoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ScoreBloc
             return FireReport(false, "it is cooling down (${rule.cooldownTicks} ticks)")
         }
 
-        val request = FireRequest(blockKey(world), world.time, if (asTest) FireMode.TEST else FireMode.NORMAL)
+        val center = pos.toCenterPos()
+        val request = FireRequest(blockKey(world), world.time, if (asTest) FireMode.TEST else FireMode.NORMAL, center.x, center.y, center.z)
         val result = engine.fire(rule, request) { radius -> namesOfPlayersWithin(world, radius) }
-        val ignoredBecause = result.ignoredBecause ?: return FireReport(true, "${rule.summary()} -> ${result.describe()}")
+        val ignoredBecause = result.ignoredBecause ?: return FireReport(true, "${rule.summary()} -> ${result.describe()}${result.notes.joinToString(prefix = " (", postfix = ")").takeIf { result.notes.isNotEmpty() }.orEmpty()}")
         return FireReport(false, ignoredBecause)
     }
 

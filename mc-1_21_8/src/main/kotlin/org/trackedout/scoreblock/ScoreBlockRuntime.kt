@@ -25,12 +25,12 @@ object ScoreBlockRuntime {
     var scoreSync: TrackedScoreSync? = null
         private set
 
-    fun start(server: MinecraftServer, publisher: ScorePublisher, async: AsyncRunner) {
+    fun start(server: MinecraftServer, publisher: ScorePublisher, async: AsyncRunner, outputs: RuleOutputs) {
         val scoreboard = VanillaScoreboard(server.scoreboard)
         // Inside the world's directory, so that the objectives travel with a snapshot of the world
         val trackedObjectives = TrackedObjectives(server.getSavePath(WorldSavePath.ROOT).resolve(TRACKED_OBJECTIVES_FILE))
         tracked = trackedObjectives
-        engine = ScoreBlockEngine(scoreboard, publisher, trackedObjectives, VanillaPlayerFacts(server), async = async)
+        engine = ScoreBlockEngine(scoreboard, publisher, trackedObjectives, VanillaPlayerFacts(server), outputs = outputs, async = async)
         scoreSync = TrackedScoreSync(scoreboard, publisher, trackedObjectives, async)
     }
 }

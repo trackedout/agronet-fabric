@@ -13,6 +13,8 @@ import org.trackedout.scoreblock.rule.GameIs
 import org.trackedout.scoreblock.rule.HasTag
 import org.trackedout.scoreblock.rule.Not
 import org.trackedout.scoreblock.rule.Once
+import org.trackedout.scoreblock.rule.RuleAdvancement
+import org.trackedout.scoreblock.rule.RuleEvent
 import org.trackedout.scoreblock.rule.ScoreEffect
 import org.trackedout.scoreblock.rule.ScoreIs
 import org.trackedout.scoreblock.rule.ScoreOperation
@@ -125,5 +127,34 @@ class ScoreRuleFormatTest {
     fun `a rule with only conditions and once still counts as advanced`() {
         assertTrue(ScoreRule("a", once = Once.PER_RUN).hasAdvancedFields())
         assertFalse(ScoreRule("a").hasAdvancedFields())
+    }
+
+    @Test
+    fun `events, messages and advancements survive a round trip through json`() {
+        val rule = ScoreRule(events = listOf(RuleEvent("hh-opened", 2, false, mapOf("a" to "b"))), messages = listOf("&aHi {player}"), advancements = listOf(RuleAdvancement("hh:start")))
+
+        assertEquals(rule, ScoreRule.fromJson(rule.toJson()))
+    }
+
+    @Test
+    fun `a block with outputs needs no objective`() {
+        assertNull(ScoreRule(events = listOf(RuleEvent("hh-opened"))).problem())
+        assertTrue(ScoreRule().problem()!!.startsWith("The objective"))
+    }
+
+    @Test
+    fun `an event needs a plain name and a count`() {
+        assertTrue(ScoreRule(events = listOf(RuleEvent("bad name"))).problem()!!.startsWith("The event"))
+        assertEquals("The count of an event must be at least 1", ScoreRule(events = listOf(RuleEvent("e", count = 0))).problem())
+    }
+
+    @Test
+    fun `an advancement needs a namespace`() {
+        assertEquals("An advancement must be named like namespace:path, not 'start'", ScoreRule(advancements = listOf(RuleAdvancement("start"))).problem())
+    }
+
+    @Test
+    fun `a message cannot be empty`() {
+        assertTrue(ScoreRule("a", messages = listOf(" ")).problem()!!.startsWith("A message"))
     }
 }
