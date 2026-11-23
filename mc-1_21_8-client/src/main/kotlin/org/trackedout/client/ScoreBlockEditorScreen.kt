@@ -75,7 +75,7 @@ class ScoreBlockEditorScreen(private val pos: BlockPos, initial: ScoreRule) : Ba
         panel.child(textRow("Objective", rule.objective) { rule = rule.copy(objective = it) })
         panel.child(cycleRow("Operation", ScoreOperation.entries.filter { !it.needsSource }, { rule.operation }, ScoreOperation::label) { rule = rule.copy(operation = it) })
         panel.child(numberRow("Amount", rule.amount, "amount") { rule = rule.copy(amount = it) })
-        panel.child(cycleRow("Credits", ScoreTarget.entries, { rule.target }, ScoreTarget::label) { rule = rule.copy(target = it); showTargetDetails() })
+        panel.child(cycleRow("Credits", ScoreTarget.entries.filter { it != ScoreTarget.SELECTOR }, { rule.target }, ScoreTarget::label) { rule = rule.copy(target = it); showTargetDetails() })
         panel.child(targetDetails)
     }
 
@@ -99,7 +99,7 @@ class ScoreBlockEditorScreen(private val pos: BlockPos, initial: ScoreRule) : Ba
     private fun showTargetDetails() {
         targetDetails.clearChildren()
         when (rule.target) {
-            ScoreTarget.NEARBY_PLAYERS -> targetDetails.child(numberRow("Radius (blocks)", rule.radius, "radius") { rule = rule.copy(radius = it) })
+            ScoreTarget.NEARBY_PLAYERS, ScoreTarget.NEAREST_PLAYER -> targetDetails.child(numberRow("Radius (blocks)", rule.radius, "radius") { rule = rule.copy(radius = it) })
             ScoreTarget.HOLDER -> targetDetails.child(textRow("Holder", rule.holder) { rule = rule.copy(holder = it) })
             else -> Unit
         }
@@ -168,4 +168,6 @@ private fun ScoreTarget.label() = when (this) {
     ScoreTarget.RUN_PLAYERS -> "Run players"
     ScoreTarget.NEARBY_PLAYERS -> "Nearby players"
     ScoreTarget.HOLDER -> "Named holder"
+    ScoreTarget.NEAREST_PLAYER -> "Nearest player"
+    ScoreTarget.SELECTOR -> "Selected players"
 }

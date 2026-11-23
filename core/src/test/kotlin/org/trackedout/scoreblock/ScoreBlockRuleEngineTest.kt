@@ -22,6 +22,7 @@ import org.trackedout.scoreblock.rule.GameIs
 import org.trackedout.scoreblock.rule.HasTag
 import org.trackedout.scoreblock.rule.Not
 import org.trackedout.scoreblock.rule.Once
+import org.trackedout.scoreblock.rule.PlayerSelector
 import org.trackedout.scoreblock.rule.RuleAdvancement
 import org.trackedout.scoreblock.rule.RuleEvent
 import org.trackedout.scoreblock.rule.OnTeam
@@ -33,6 +34,7 @@ import org.trackedout.scoreblock.rule.ScoreOperation
 import org.trackedout.scoreblock.rule.ScoreRule
 import org.trackedout.scoreblock.rule.ScoreSource
 import org.trackedout.scoreblock.rule.ScoreTarget
+import org.trackedout.scoreblock.rule.SelectorSort
 import java.nio.file.Path
 
 class ScoreBlockRuleEngineTest {
@@ -228,7 +230,7 @@ class ScoreBlockRuleEngineTest {
 
     @Test
     fun `an effect can have its own radius for the players near the block`() {
-        var asked = 0
+        var asked: Int? = 0
         val rule = ScoreRule(effects = listOf(ScoreEffect("hh.a", target = ScoreTarget.NEARBY_PLAYERS, radius = 5)))
 
         engine.fire(rule, FireRequest.ANONYMOUS) { radius -> asked = radius; listOf("Cy") }
@@ -517,5 +519,80 @@ class ScoreBlockRuleEngineTest {
         )
 
         assertEquals(listOf(7, 2), listOf(score("Ann", "hh.a"), score("Ann", "hh.b")))
+    }
+
+    @Test
+    fun `the nearest player is the first one near the block`() {
+        fire(ScoreRule("hh.nearest", target = ScoreTarget.NEAREST_PLAYER), nearby = listOf("Cy", "Ann"))
+
+        assertEquals(mapOf(("Cy" to "hh.nearest") to 1), scoreboard.scores)
+    }
+
+    @Test
+    fun `a selector credits the online players with a tag, nearest first, up to its limit`() {
+        players.tags += setOf("Bob" to "cook", "Cy" to "cook")
+        val selector = PlayerSelector(tag = "cook", limit = 1)
+
+        fire(ScoreRule("hh.cooked", target = ScoreTarget.SELECTOR, selector = selector), nearby = listOf("Ann", "Bob", "Cy"))
+
+        assertEquals(mapOf(("Bob" to "hh.cooked") to 1), scoreboard.scores)
+    }
+
+    @Test
+    fun `a selector can take the furthest players and leave out a tag or team`() {
+        players.tags += "Ann" to "staff"
+        players.teams += "Cy" to "red"
+        val selector = PlayerSelector(notTag = "staff", notTeam = "red", sort = SelectorSort.FURTHEST)
+
+        fire(ScoreRule("hh.x", target = ScoreTarget.SELECTOR, selector = selector), nearby = listOf("Ann", "Bob", "Cy", "Di"))
+
+        assertEquals(setOf("Bob", "Di"), scoreboard.scores.keys.map { it.first }.toSet())
+    }
+
+    @Test
+    fun `a random selector with a limit picks one of the matching players`() {
+        val selector = PlayerSelector(sort = SelectorSort.RANDOM, limit = 1)
+
+        fire(ScoreRule("hh.x", target = ScoreTarget.SELECTOR, selector = selector), nearby = listOf("Ann", "Bob", "Cy"))
+
+        assertEquals(1, scoreboard.scores.size)
+    }
+
+    @Test
+    fun `a selector without a radius asks for every online player`() {
+        var asked: Int? = 0
+        val rule = ScoreRule("hh.x", target = ScoreTarget.SELECTOR, selector = PlayerSelector())
+
+        engine.fire(rule, FireRequest.ANONYMOUS) { radius -> asked = radius; emptyList() }
+
+        assertNull(asked)
+    }
+
+    @Test
+    fun `an effect can credit named holders as well as the players it credits`() {
+        val rule = ScoreRule(target = ScoreTarget.RUN_PLAYERS, effects = listOf(ScoreEffect("hh.served", also = listOf("\$dungeon"))))
+
+        fire(rule)
+
+        assertEquals(listOf(1, 1, 2), listOf(score("Ann", "hh.served"), score("Bob", "hh.served"), score("\$dungeon", "hh.served")))
+    }
+
+    @Test
+    fun `the block fires at most as often as its limit in a run`() {
+        val rule = ScoreRule("hh.x", maxFires = 2)
+
+        val results = (1..3).map { fire(rule) }
+
+        assertEquals(listOf(null, null, "it already fired 2 times in this run"), results.map { it.ignoredBecause })
+    }
+
+    @Test
+    fun `a player is credited at most as often as the player limit`() {
+        val rule = ScoreRule("hh.x", target = ScoreTarget.NEARBY_PLAYERS, maxFiresPerPlayer = 1)
+
+        fire(rule, nearby = listOf("Ann"))
+        fire(rule, nearby = listOf("Ann", "Bob"))
+
+        assertEquals(mapOf(("Ann" to "hh.x") to 1, ("Bob" to "hh.x") to 1), scoreboard.scores)
     }
 }

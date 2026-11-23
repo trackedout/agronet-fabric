@@ -12,6 +12,8 @@ class RunLedger(private val currentRunId: () -> String = { RunContext.runId }) {
     private val firedBlocks = mutableSetOf<String>()
     private val firedPlayers = mutableSetOf<Pair<String, String>>()
     private val lastCredit = mutableMapOf<Pair<String, String>, Long>()
+    private val blockFires = mutableMapOf<String, Int>()
+    private val playerFires = mutableMapOf<Pair<String, String>, Int>()
 
     @Synchronized
     fun blockFired(blockKey: String): Boolean {
@@ -25,6 +27,20 @@ class RunLedger(private val currentRunId: () -> String = { RunContext.runId }) {
         return (blockKey to player) in firedPlayers
     }
 
+    /** How many times the block fired in this run */
+    @Synchronized
+    fun blockFireCount(blockKey: String): Int {
+        startNewRunIfChanged()
+        return blockFires[blockKey] ?: 0
+    }
+
+    /** How many times the block credited [player] in this run */
+    @Synchronized
+    fun playerFireCount(blockKey: String, player: String): Int {
+        startNewRunIfChanged()
+        return playerFires[blockKey to player] ?: 0
+    }
+
     /** The tick at which the block last credited [player], null when it has not in this run */
     @Synchronized
     fun lastCreditTick(blockKey: String, player: String): Long? {
@@ -36,9 +52,11 @@ class RunLedger(private val currentRunId: () -> String = { RunContext.runId }) {
     fun recordFire(blockKey: String, players: Collection<String>, tick: Long) {
         startNewRunIfChanged()
         firedBlocks += blockKey
+        blockFires.merge(blockKey, 1, Int::plus)
         players.forEach {
             firedPlayers += blockKey to it
             lastCredit[blockKey to it] = tick
+            playerFires.merge(blockKey to it, 1, Int::plus)
         }
     }
 
@@ -47,6 +65,8 @@ class RunLedger(private val currentRunId: () -> String = { RunContext.runId }) {
         firedBlocks.clear()
         firedPlayers.clear()
         lastCredit.clear()
+        blockFires.clear()
+        playerFires.clear()
         run = currentRunId()
     }
 

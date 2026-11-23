@@ -22,6 +22,7 @@ import org.trackedout.scoreblock.rule.Once
 import org.trackedout.scoreblock.rule.ScoreOperation
 import org.trackedout.scoreblock.rule.ScoreRule
 import org.trackedout.scoreblock.rule.ScoreTarget
+import org.trackedout.scoreblock.rule.Trigger
 
 private const val REACH_BLOCKS = 6.0
 
@@ -49,6 +50,10 @@ class ScoreBlockCommand {
                     .then(setting("track", BoolArgumentType.bool()) { rule, context -> rule.copy(track = BoolArgumentType.getBool(context, "value")) })
                     .then(setting("player-cooldown", IntegerArgumentType.integer(0)) { rule, context -> rule.copy(playerCooldownTicks = IntegerArgumentType.getInteger(context, "value")) })
                     .then(choice("operation", ScoreOperation.entries.associateBy { it.jsonName }) { rule, operation -> rule.copy(operation = operation) })
+                    .then(setting("min-pulse", IntegerArgumentType.integer(0)) { rule, context -> rule.copy(minPulseTicks = IntegerArgumentType.getInteger(context, "value")) })
+                    .then(setting("max-fires", IntegerArgumentType.integer(0)) { rule, context -> rule.copy(maxFires = IntegerArgumentType.getInteger(context, "value")) })
+                    .then(setting("max-fires-per-player", IntegerArgumentType.integer(0)) { rule, context -> rule.copy(maxFiresPerPlayer = IntegerArgumentType.getInteger(context, "value")) })
+                    .then(choice("trigger", Trigger.entries.associateBy { it.name.lowercase().replace('_', '-') }) { rule, trigger -> rule.copy(trigger = trigger) })
                     .then(choice("once", Once.entries.associateBy { it.name.lowercase().replace('_', '-') }) { rule, once -> rule.copy(once = once) })
                     .then(literal("rule").then(argument("json", StringArgumentType.greedyString()).executes(::setWholeRule)))
                     .then(choice("target", ScoreTarget.entries.associateBy { it.name.lowercase().replace('_', '-') }) { rule, target -> rule.copy(target = target) })

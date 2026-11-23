@@ -10,11 +10,14 @@ import org.trackedout.scoreblock.rule.ConditionEnvironment
 import org.trackedout.scoreblock.rule.FiredScope
 import org.trackedout.scoreblock.rule.GameFlag
 import org.trackedout.scoreblock.rule.Once
+import org.trackedout.scoreblock.rule.PlayerSelector
 import org.trackedout.scoreblock.rule.RuleEvent
 import org.trackedout.scoreblock.rule.ResolvedEffect
 import org.trackedout.scoreblock.rule.ScoreOperation
 import org.trackedout.scoreblock.rule.ScoreRule
 import org.trackedout.scoreblock.rule.ScoreTarget
+import org.trackedout.scoreblock.rule.SelectorSort
+import kotlin.random.Random
 
 /** One score that a fire set */
 data class ScoreChange(val holder: String, val objective: String, val score: Int)
@@ -68,12 +71,16 @@ class ScoreBlockEngine(
     private val players: PlayerFacts = PlayerFacts.Unknown,
     val ledger: RunLedger = RunLedger(),
     private val outputs: RuleOutputs = RuleOutputs.None,
+    private val random: Random = Random.Default,
     private val async: AsyncRunner,
 ) {
     private val logger = LoggerFactory.getLogger("Agronet")
 
-    /** Fires [rule]. [nearbyPlayers] is only asked for when an effect credits the players near the block. */
-    fun fire(rule: ScoreRule, request: FireRequest = FireRequest.ANONYMOUS, nearbyPlayers: (radius: Int) -> List<String>): FireResult {
+    /**
+     * Fires [rule]. [nearbyPlayers] is only asked for when an effect credits players by where they are. It gives the
+     * online players within a radius, nearest first, or all of them when the radius is null.
+     */
+    fun fire(rule: ScoreRule, request: FireRequest = FireRequest.ANONYMOUS, nearbyPlayers: (radius: Int?) -> List<String>): FireResult {
         val problem = rule.problem()
         if (problem != null) {
             logger.warn("Score block ignored, its rule is not valid: $problem")
@@ -84,10 +91,13 @@ class ScoreBlockEngine(
         if (counting && rule.once == Once.PER_RUN && ledger.blockFired(request.blockKey)) {
             return ignored("it already fired in this run")
         }
+        if (counting && rule.maxFires > 0 && ledger.blockFireCount(request.blockKey) >= rule.maxFires) {
+            return ignored("it already fired ${rule.maxFires} times in this run")
+        }
 
         val effects = rule.resolvedEffects()
         val targets = effects.ifEmpty { listOf(rule.creditTarget()) }
-        val nearbyByRadius = mutableMapOf<Int, List<String>>()
+        val nearbyByRadius = mutableMapOf<Int?, List<String>>()
         val candidates = targets.map { target -> holdersOf(target) { nearbyByRadius.getOrPut(it, { nearbyPlayers(it) }) } }
         val everyone = candidates.flatten().distinct()
         if (everyone.isEmpty()) {
@@ -111,6 +121,7 @@ class ScoreBlockEngine(
                 val failure = effect.condition?.failure(holder, environment)
                 if (failure == null) {
                     changes += apply(effect, holder)
+                    effect.also.forEach { changes += apply(effect, it) }
                 } else {
                     skipped += failure
                 }
@@ -157,6 +168,9 @@ class ScoreBlockEngine(
             if (rule.once == Once.PER_PLAYER && ledger.playerFired(request.blockKey, holder)) {
                 return "$holder was already credited in this run"
             }
+            if (rule.maxFiresPerPlayer > 0 && ledger.playerFireCount(request.blockKey, holder) >= rule.maxFiresPerPlayer) {
+                return "$holder was already credited ${rule.maxFiresPerPlayer} times in this run"
+            }
             if (isCoolingDown(rule, holder, request)) {
                 return "$holder is cooling down (${rule.playerCooldownTicks} ticks per player)"
             }
@@ -169,11 +183,28 @@ class ScoreBlockEngine(
         return rule.playerCooldownTicks > 0 && request.tick - last < rule.playerCooldownTicks
     }
 
-    private fun holdersOf(effect: ResolvedEffect, nearbyPlayers: (radius: Int) -> List<String>): List<String> = when (effect.target) {
+    private fun holdersOf(effect: ResolvedEffect, nearbyPlayers: (radius: Int?) -> List<String>): List<String> = when (effect.target) {
         ScoreTarget.CLAIM_OWNER -> listOfNotNull(RunContext.claimOwner)
         ScoreTarget.RUN_PLAYERS -> RunContext.runPlayers.sorted()
         ScoreTarget.NEARBY_PLAYERS -> nearbyPlayers(effect.radius)
         ScoreTarget.HOLDER -> listOf(effect.holder)
+        ScoreTarget.NEAREST_PLAYER -> nearbyPlayers(effect.radius).take(1)
+        ScoreTarget.SELECTOR -> effect.selector?.let { select(it, nearbyPlayers(it.radius)) }.orEmpty()
+    }
+
+    private fun select(selector: PlayerSelector, candidates: List<String>): List<String> {
+        val matching = candidates.filter { player ->
+            (selector.tag == null || players.hasTag(player, selector.tag)) &&
+                (selector.notTag == null || !players.hasTag(player, selector.notTag)) &&
+                (selector.team == null || players.isOnTeam(player, selector.team)) &&
+                (selector.notTeam == null || !players.isOnTeam(player, selector.notTeam))
+        }
+        val sorted = when (selector.sort) {
+            SelectorSort.NEAREST -> matching
+            SelectorSort.FURTHEST -> matching.reversed()
+            SelectorSort.RANDOM -> matching.shuffled(random)
+        }
+        return selector.limit?.let { sorted.take(it) } ?: sorted
     }
 
     private fun apply(effect: ResolvedEffect, holder: String): ScoreChange {

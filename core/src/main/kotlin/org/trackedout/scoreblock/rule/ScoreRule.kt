@@ -56,6 +56,28 @@ enum class ScoreTarget {
 
     /** A named holder such as `$game`, for team and whole-game totals */
     @SerialName("holder") HOLDER,
+
+    /** The player nearest to the block, within [ScoreRule.radius] blocks */
+    @SerialName("nearest-player") NEAREST_PLAYER,
+
+    /** The players that a [PlayerSelector] picks */
+    @SerialName("selector") SELECTOR,
+}
+
+/** What makes a block fire */
+@Serializable
+enum class Trigger {
+    /** The signal turns on, which is the default */
+    @SerialName("rising") RISING,
+
+    /** The signal turns off */
+    @SerialName("falling") FALLING,
+
+    /** The signal turns on and off */
+    @SerialName("both") BOTH,
+
+    /** Every tick while the signal is on, so the cooldown is what sets the rate */
+    @SerialName("while-powered") WHILE_POWERED,
 }
 
 /** How often a block may credit the same run */
@@ -96,6 +118,15 @@ data class ScoreRule(
     /** The time a player must wait before this block credits them again, 0 for none */
     @EncodeDefault(EncodeDefault.Mode.NEVER) val playerCooldownTicks: Int = 0,
     /** Events stored in dunga-dunga when the block credits someone, which `/log-event` also stores */
+    /** Picks the players of the `selector` target */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val selector: PlayerSelector? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val trigger: Trigger = Trigger.RISING,
+    /** A signal shorter than this many ticks does not fire the block, which filters the flicker of a clock */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val minPulseTicks: Int = 0,
+    /** The block fires at most this many times in a run, 0 for no limit */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val maxFires: Int = 0,
+    /** The block credits a player at most this many times in a run, 0 for no limit */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val maxFiresPerPlayer: Int = 0,
     @EncodeDefault(EncodeDefault.Mode.NEVER) val events: List<RuleEvent> = emptyList(),
     /** Chat lines for the players who are credited, with `&` color codes and `{player}` */
     @EncodeDefault(EncodeDefault.Mode.NEVER) val messages: List<String> = emptyList(),
@@ -126,11 +157,13 @@ data class ScoreRule(
     private fun resolve(effect: ScoreEffect) = ResolvedEffect(
         effect.objective, effect.operation, effect.amount, effect.from,
         effect.target ?: target, effect.radius ?: radius, effect.holder ?: holder, effect.track ?: track, effect.condition,
+        effect.selector ?: selector, effect.also,
     )
 
     /** True when the rule does more than the one change that [objective], [operation] and [amount] describe */
     fun hasAdvancedFields(): Boolean =
-        effects.isNotEmpty() || condition != null || once != Once.NEVER || playerCooldownTicks != 0 || hasOutputs()
+        effects.isNotEmpty() || condition != null || once != Once.NEVER || playerCooldownTicks != 0 || hasOutputs() ||
+            trigger != Trigger.RISING || minPulseTicks != 0 || maxFires != 0 || maxFiresPerPlayer != 0 || selector != null
 
     /** Why the rule cannot be used, or null when it can */
     fun problem(): String? = formatProblem() ?: effectProblem() ?: outputProblem() ?: condition?.problem()
@@ -140,6 +173,8 @@ data class ScoreRule(
         radius !in 1..MAX_RADIUS -> "The radius must be between 1 and $MAX_RADIUS"
         cooldownTicks < 0 -> "The cooldown cannot be negative"
         playerCooldownTicks < 0 -> "The player cooldown cannot be negative"
+        minPulseTicks < 0 -> "The minimum pulse cannot be negative"
+        maxFires < 0 || maxFiresPerPlayer < 0 -> "The fire limits cannot be negative"
         else -> null
     }
 
@@ -164,6 +199,10 @@ data class ScoreRule(
         val limits = listOfNotNull(
             "cooldown $cooldownTicks ticks",
             playerCooldownTicks.takeIf { it > 0 }?.let { "$it ticks per player" },
+            maxFires.takeIf { it > 0 }?.let { "at most $it fires" },
+            maxFiresPerPlayer.takeIf { it > 0 }?.let { "at most $it per player" },
+            trigger.takeIf { it != Trigger.RISING }?.let { "on ${it.name.lowercase().replace('_', '-')}" },
+            minPulseTicks.takeIf { it > 0 }?.let { "signal of $it ticks or more" },
             when (once) {
                 Once.NEVER -> null
                 Once.PER_RUN -> "once per run"

@@ -16,6 +16,7 @@ import net.minecraft.server.world.ServerWorld
 import net.minecraft.util.ActionResult
 import net.minecraft.util.hit.BlockHitResult
 import net.minecraft.util.math.BlockPos
+import net.minecraft.util.math.random.Random
 import net.minecraft.world.World
 import net.minecraft.world.block.WireOrientation
 import xyz.nucleoid.packettweaker.PacketContext
@@ -68,9 +69,12 @@ class ScoreBlock(settings: Settings) : BlockWithEntity(settings), PolymerBlock {
 
         world.setBlockState(pos, state.with(POWERED, powered), NOTIFY_LISTENERS)
         ScoreBlockDebug.signal(world, pos, powered)
-        if (powered) {
-            (world.getBlockEntity(pos) as? ScoreBlockEntity)?.fire(world)
-        }
+        (world.getBlockEntity(pos) as? ScoreBlockEntity)?.onSignal(world, powered)
+    }
+
+    // The checks that the entity asked for, for a minimum pulse or a trigger that repeats
+    override fun scheduledTick(state: BlockState, world: ServerWorld, pos: BlockPos, random: Random) {
+        (world.getBlockEntity(pos) as? ScoreBlockEntity)?.onCheck(world, state.get(POWERED))
     }
 
     companion object {

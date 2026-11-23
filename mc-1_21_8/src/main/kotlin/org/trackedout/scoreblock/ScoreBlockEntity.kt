@@ -25,6 +25,7 @@ class ScoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ScoreBloc
     private var unreadableRule: String? = null
 
     private val cooldown = Cooldown()
+    private val signal = SignalTracker()
 
     /** Replaces the rule and makes sure a tracked objective is synced */
     fun configure(newRule: ScoreRule) {
@@ -48,6 +49,30 @@ class ScoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ScoreBloc
         super.writeData(view)
         val json = rule?.toJson() ?: unreadableRule
         json?.let { view.putString(RULE_KEY, it) }
+    }
+
+    /** The signal turned on or off. The rule's trigger decides whether that fires the block. */
+    fun onSignal(world: ServerWorld, powered: Boolean) {
+        val rule = rule
+        if (rule == null) {
+            // Reports that there is no rule to the people who watch the block
+            if (powered) fire(world)
+            return
+        }
+        act(world, signal.onSignal(rule, powered, world.time))
+    }
+
+    /** The check that the block asked for after a signal */
+    fun onCheck(world: ServerWorld, powered: Boolean) {
+        val rule = rule ?: return
+        act(world, signal.onCheck(rule, powered, world.time))
+    }
+
+    private fun act(world: ServerWorld, action: SignalAction) {
+        if (action.fire) {
+            fire(world)
+        }
+        action.checkAfterTicks?.let { world.scheduleBlockTick(pos, cachedState.block, it) }
     }
 
     /**
@@ -75,15 +100,21 @@ class ScoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ScoreBloc
 
         val center = pos.toCenterPos()
         val request = FireRequest(blockKey(world), world.time, if (asTest) FireMode.TEST else FireMode.NORMAL, center.x, center.y, center.z)
-        val result = engine.fire(rule, request) { radius -> namesOfPlayersWithin(world, radius) }
+        val result = engine.fire(rule, request) { radius -> playersByDistance(world, radius) }
         val ignoredBecause = result.ignoredBecause ?: return FireReport(true, "${rule.summary()} -> ${result.describe()}${result.notes.joinToString(prefix = " (", postfix = ")").takeIf { result.notes.isNotEmpty() }.orEmpty()}")
         return FireReport(false, ignoredBecause)
     }
 
     private fun blockKey(world: ServerWorld) = "${world.registryKey.value}@${pos.x},${pos.y},${pos.z}"
 
-    private fun namesOfPlayersWithin(world: ServerWorld, radius: Int): List<String> {
+    /** The online players within [radius] blocks, or all of them when it is null, nearest first */
+    private fun playersByDistance(world: ServerWorld, radius: Int?): List<String> {
         val center = pos.toCenterPos()
-        return world.players.filter { it.squaredDistanceTo(center) <= radius.toDouble() * radius }.map { it.nameForScoreboard }
+        val candidates = if (radius == null) world.server.playerManager.playerList else world.players
+        return candidates
+            .map { it to if (it.world == world) it.squaredDistanceTo(center) else Double.MAX_VALUE }
+            .filter { (_, distance) -> radius == null || distance <= radius.toDouble() * radius }
+            .sortedBy { (_, distance) -> distance }
+            .map { (player, _) -> player.nameForScoreboard }
     }
 }

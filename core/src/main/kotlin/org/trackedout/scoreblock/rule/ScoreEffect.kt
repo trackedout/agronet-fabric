@@ -25,6 +25,9 @@ data class ScoreEffect(
     val holder: String? = null,
     val track: Boolean? = null,
     @SerialName("if") val condition: Condition? = null,
+    val selector: PlayerSelector? = null,
+    /** Named holders, such as `$dungeon`, that get the same change for every holder the effect credits */
+    val also: List<String> = emptyList(),
 )
 
 /** A [ScoreEffect] with the defaults of its rule filled in */
@@ -38,16 +41,25 @@ data class ResolvedEffect(
     val holder: String,
     val track: Boolean,
     val condition: Condition?,
+    val selector: PlayerSelector?,
+    val also: List<String>,
 ) {
     fun problem(): String? =
         RuleNames.objectiveProblem(objective)
             ?: radiusProblem()
             ?: holderProblem()
+            ?: selectorProblem()
+            ?: also.firstNotNullOfOrNull(RuleNames::holderProblem)
             ?: sourceProblem()
             ?: condition?.problem()
 
     private fun radiusProblem() =
         if (radius in 1..ScoreRule.MAX_RADIUS) null else "The radius must be between 1 and ${ScoreRule.MAX_RADIUS}"
+
+    private fun selectorProblem() = when {
+        target == ScoreTarget.SELECTOR && selector == null -> "The selector target needs a selector"
+        else -> selector?.problem()
+    }
 
     private fun holderProblem() = if (target == ScoreTarget.HOLDER) RuleNames.holderProblem(holder) else null
 
@@ -74,7 +86,9 @@ data class ResolvedEffect(
             ScoreTarget.RUN_PLAYERS -> "every run player"
             ScoreTarget.NEARBY_PLAYERS -> "players within $radius blocks"
             ScoreTarget.HOLDER -> "the holder $holder"
-        }
+            ScoreTarget.NEAREST_PLAYER -> "the nearest player within $radius blocks"
+            ScoreTarget.SELECTOR -> selector?.describe() ?: "the selected players"
+        } + also.joinToString("") { " and $it" }
         val gate = condition?.let { " if ${it.describe()}" }.orEmpty()
         return "$change for $credited$gate"
     }

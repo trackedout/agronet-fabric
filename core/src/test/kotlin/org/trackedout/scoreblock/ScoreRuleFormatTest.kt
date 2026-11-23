@@ -13,6 +13,7 @@ import org.trackedout.scoreblock.rule.GameIs
 import org.trackedout.scoreblock.rule.HasTag
 import org.trackedout.scoreblock.rule.Not
 import org.trackedout.scoreblock.rule.Once
+import org.trackedout.scoreblock.rule.PlayerSelector
 import org.trackedout.scoreblock.rule.RuleAdvancement
 import org.trackedout.scoreblock.rule.RuleEvent
 import org.trackedout.scoreblock.rule.ScoreEffect
@@ -21,6 +22,8 @@ import org.trackedout.scoreblock.rule.ScoreOperation
 import org.trackedout.scoreblock.rule.ScoreRule
 import org.trackedout.scoreblock.rule.ScoreSource
 import org.trackedout.scoreblock.rule.ScoreTarget
+import org.trackedout.scoreblock.rule.SelectorSort
+import org.trackedout.scoreblock.rule.Trigger
 
 class ScoreRuleFormatTest {
     private val everything = ScoreRule(
@@ -156,5 +159,36 @@ class ScoreRuleFormatTest {
     @Test
     fun `a message cannot be empty`() {
         assertTrue(ScoreRule("a", messages = listOf(" ")).problem()!!.startsWith("A message"))
+    }
+
+    @Test
+    fun `targets, triggers and limits survive a round trip through json`() {
+        val selector = PlayerSelector(tag = "cook", notTeam = "red", radius = 10, limit = 2, sort = SelectorSort.RANDOM)
+        val rule = ScoreRule("a", target = ScoreTarget.SELECTOR, selector = selector, trigger = Trigger.WHILE_POWERED, minPulseTicks = 4, maxFires = 3, maxFiresPerPlayer = 1)
+
+        assertEquals(rule, ScoreRule.fromJson(rule.toJson()))
+    }
+
+    @Test
+    fun `the selector target needs a selector`() {
+        assertEquals("The selector target needs a selector", ScoreRule("a", target = ScoreTarget.SELECTOR).problem())
+    }
+
+    @Test
+    fun `a selector is checked`() {
+        assertTrue(ScoreRule("a", target = ScoreTarget.SELECTOR, selector = PlayerSelector(radius = 0)).problem()!!.contains("radius"))
+        assertTrue(ScoreRule("a", target = ScoreTarget.SELECTOR, selector = PlayerSelector(limit = 0)).problem()!!.contains("limit"))
+        assertTrue(ScoreRule("a", target = ScoreTarget.SELECTOR, selector = PlayerSelector(tag = " ")).problem()!!.contains("tag"))
+    }
+
+    @Test
+    fun `an extra holder must be a valid holder name`() {
+        assertTrue(ScoreRule(effects = listOf(ScoreEffect("a", also = listOf("bad name")))).problem()!!.contains("The holder"))
+    }
+
+    @Test
+    fun `the pulse and the fire limits cannot be negative`() {
+        assertEquals("The minimum pulse cannot be negative", ScoreRule("a", minPulseTicks = -1).problem())
+        assertEquals("The fire limits cannot be negative", ScoreRule("a", maxFires = -1).problem())
     }
 }
