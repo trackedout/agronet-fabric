@@ -30,7 +30,8 @@ bin/
 
 # fabric
 
-run/
+/run/
+/mc-*/run/
 
 # java
 
