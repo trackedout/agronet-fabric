@@ -30,7 +30,7 @@ object ScoreBlockRuntime {
         // Inside the world's directory, so that the objectives travel with a snapshot of the world
         val trackedObjectives = TrackedObjectives(server.getSavePath(WorldSavePath.ROOT).resolve(TRACKED_OBJECTIVES_FILE))
         tracked = trackedObjectives
-        engine = ScoreBlockEngine(scoreboard, publisher, trackedObjectives, async)
+        engine = ScoreBlockEngine(scoreboard, publisher, trackedObjectives, VanillaPlayerFacts(server), async = async)
         scoreSync = TrackedScoreSync(scoreboard, publisher, trackedObjectives, async)
     }
 }

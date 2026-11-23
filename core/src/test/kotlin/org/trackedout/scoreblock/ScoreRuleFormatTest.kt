@@ -1,0 +1,129 @@
+package org.trackedout.scoreblock
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.trackedout.scoreblock.rule.AllOf
+import org.trackedout.scoreblock.rule.AnyOf
+import org.trackedout.scoreblock.rule.Comparison
+import org.trackedout.scoreblock.rule.GameFlag
+import org.trackedout.scoreblock.rule.GameIs
+import org.trackedout.scoreblock.rule.HasTag
+import org.trackedout.scoreblock.rule.Not
+import org.trackedout.scoreblock.rule.Once
+import org.trackedout.scoreblock.rule.ScoreEffect
+import org.trackedout.scoreblock.rule.ScoreIs
+import org.trackedout.scoreblock.rule.ScoreOperation
+import org.trackedout.scoreblock.rule.ScoreRule
+import org.trackedout.scoreblock.rule.ScoreSource
+import org.trackedout.scoreblock.rule.ScoreTarget
+
+class ScoreRuleFormatTest {
+    private val everything = ScoreRule(
+        effects = listOf(
+            ScoreEffect("hh.served"),
+            ScoreEffect("hh.total", ScoreOperation.ADD_FROM, from = ScoreSource("hh.served"), target = ScoreTarget.HOLDER, holder = "\$game", track = false),
+        ),
+        condition = AllOf(listOf(HasTag("hh.cook"), Not(GameIs(GameFlag.ENDED)), AnyOf(listOf(ScoreIs("x", Comparison.GREATER_OR_EQUAL, 3))))),
+        once = Once.PER_PLAYER,
+        playerCooldownTicks = 40,
+    )
+
+    @Test
+    fun `a rule with effects and conditions survives a round trip through json`() {
+        assertEquals(everything, ScoreRule.fromJson(everything.toJson()))
+    }
+
+    @Test
+    fun `a condition is written with its type, which is part of the world format`() {
+        val json = ScoreRule("a", condition = ScoreIs("hh.level", Comparison.GREATER_OR_EQUAL, 3)).toJson()
+
+        assertTrue(json.contains(""""if":{"type":"score","objective":"hh.level","op":">=","value":3}"""), json)
+    }
+
+    @Test
+    fun `a rule from before the new fields reads and works as it did`() {
+        val rule = ScoreRule.fromJson("""{"objective":"hh.served","operation":"add","amount":1,"target":"claim-owner","radius":16,"holder":"","cooldownTicks":0,"track":true}""")
+
+        assertEquals(ScoreRule("hh.served"), rule)
+    }
+
+    @Test
+    fun `a simple rule does not write the new fields`() {
+        assertFalse(ScoreRule("hh.served").toJson().contains("effects"))
+    }
+
+    @Test
+    fun `a condition of a type this Agronet does not know makes the rule unreadable`() {
+        assertNull(ScoreRule.fromJson("""{"objective":"a","if":{"type":"from-the-future"}}"""))
+    }
+
+    @Test
+    fun `a rule from a newer format does not work`() {
+        val problem = ScoreRule("a", version = 2).problem()
+
+        assertEquals("The rule is from a newer Agronet (rule version 2, this one reads up to 1)", problem)
+    }
+
+    @Test
+    fun `a problem in one effect names the effect`() {
+        val problem = ScoreRule(effects = listOf(ScoreEffect("ok"), ScoreEffect("bad name"))).problem()
+
+        assertTrue(problem!!.startsWith("Effect 2: The objective"), problem)
+    }
+
+    @Test
+    fun `copy and add-from need a from score`() {
+        assertEquals("copy needs a from score", ScoreRule("a", ScoreOperation.COPY).problem())
+        assertEquals("add-from needs a from score", ScoreRule(effects = listOf(ScoreEffect("a", ScoreOperation.ADD_FROM))).problem()?.removePrefix("Effect 1: "))
+    }
+
+    @Test
+    fun `a holder target in an effect needs a holder name`() {
+        val rule = ScoreRule(effects = listOf(ScoreEffect("a", target = ScoreTarget.HOLDER)))
+
+        assertTrue(rule.problem()!!.contains("The holder"))
+    }
+
+    @Test
+    fun `an all or any condition needs conditions`() {
+        assertEquals("An all condition needs at least one condition", ScoreRule("a", condition = AllOf(emptyList())).problem())
+        assertEquals("An any condition needs at least one condition", ScoreRule("a", condition = AnyOf(emptyList())).problem())
+    }
+
+    @Test
+    fun `a condition names its objectives and holders correctly`() {
+        assertTrue(ScoreRule("a", condition = ScoreIs("bad name", Comparison.EQUAL, 1)).problem()!!.startsWith("The objective"))
+        assertTrue(ScoreRule("a", condition = ScoreIs("x", Comparison.EQUAL, 1, holder = "bad holder")).problem()!!.startsWith("The holder"))
+    }
+
+    @Test
+    fun `conditions nested too deeply are refused`() {
+        val deep = (1..10).fold<Int, org.trackedout.scoreblock.rule.Condition>(HasTag("t")) { inner, _ -> Not(inner) }
+
+        assertEquals("The conditions are nested too deeply", ScoreRule("a", condition = deep).problem())
+    }
+
+    @Test
+    fun `a negative player cooldown is refused`() {
+        assertEquals("The player cooldown cannot be negative", ScoreRule("a", playerCooldownTicks = -1).problem())
+    }
+
+    @Test
+    fun `the summary lists every effect and what limits the block`() {
+        assertEquals(
+            "Add 1 to hh.served for the claim owner; Add hh.served to hh.total for the holder \$game " +
+                "only if (has the tag hh.cook and not the game has ended and (the player's x >= 3)) " +
+                "(cooldown 0 ticks, 40 ticks per player, once per player, partly synced)",
+            everything.summary(),
+        )
+    }
+
+    @Test
+    fun `a rule with only conditions and once still counts as advanced`() {
+        assertTrue(ScoreRule("a", once = Once.PER_RUN).hasAdvancedFields())
+        assertFalse(ScoreRule("a").hasAdvancedFields())
+    }
+}

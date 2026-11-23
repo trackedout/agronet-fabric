@@ -13,7 +13,7 @@ import net.minecraft.client.util.InputUtil
 import net.minecraft.util.hit.BlockHitResult
 import net.minecraft.util.hit.HitResult
 import org.lwjgl.glfw.GLFW
-import org.trackedout.scoreblock.ScoreRule
+import org.trackedout.scoreblock.rule.ScoreRule
 import org.trackedout.scoreblock.net.OpenScoreBlockEditor
 import org.trackedout.scoreblock.net.RequestScoreBlockEditor
 import org.trackedout.scoreblock.net.SaveScoreRule

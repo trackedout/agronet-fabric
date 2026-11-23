@@ -6,6 +6,9 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.trackedout.scoreblock.rule.ScoreOperation
+import org.trackedout.scoreblock.rule.ScoreRule
+import org.trackedout.scoreblock.rule.ScoreTarget
 import org.junit.jupiter.api.io.TempDir
 import org.trackedout.RunContext
 import org.trackedout.client.models.Score

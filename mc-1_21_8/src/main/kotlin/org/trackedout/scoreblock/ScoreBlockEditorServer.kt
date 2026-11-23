@@ -10,6 +10,7 @@ import net.minecraft.util.Formatting
 import net.minecraft.util.math.BlockPos
 import org.trackedout.RunContext
 import org.trackedout.isSandboxServer
+import org.trackedout.scoreblock.rule.ScoreRule
 import org.trackedout.scoreblock.net.OpenScoreBlockEditor
 import org.trackedout.scoreblock.net.RequestScoreBlockEditor
 import org.trackedout.scoreblock.net.SaveScoreRule
@@ -83,7 +84,7 @@ object ScoreBlockEditorServer {
 
     private fun test(player: ServerPlayerEntity, payload: TestScoreBlock) {
         val entity = editableBlock(player, payload.pos) ?: return
-        val report = entity.fire(player.world, ignoreCooldown = true)
+        val report = entity.fire(player.world, asTest = true)
         tell(player, if (report.fired) "Fired the block" else "Did not fire: ${report.message}", if (report.fired) Formatting.GREEN else Formatting.RED)
     }
 

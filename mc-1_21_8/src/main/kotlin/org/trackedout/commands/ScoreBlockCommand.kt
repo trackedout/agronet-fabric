@@ -17,9 +17,11 @@ import org.trackedout.scoreblock.ScoreBlockDebug
 import org.trackedout.scoreblock.ScoreBlockEditorServer
 import org.trackedout.scoreblock.ScoreBlockEntity
 import org.trackedout.scoreblock.ScoreBlocks
-import org.trackedout.scoreblock.ScoreOperation
-import org.trackedout.scoreblock.ScoreRule
-import org.trackedout.scoreblock.ScoreTarget
+import org.trackedout.scoreblock.ScoreBlockRuntime
+import org.trackedout.scoreblock.rule.Once
+import org.trackedout.scoreblock.rule.ScoreOperation
+import org.trackedout.scoreblock.rule.ScoreRule
+import org.trackedout.scoreblock.rule.ScoreTarget
 
 private const val REACH_BLOCKS = 6.0
 
@@ -35,6 +37,7 @@ class ScoreBlockCommand {
             .then(literal("show").executes(::show))
             .then(literal("edit").executes(::openEditor))
             .then(literal("test").executes(::test))
+            .then(literal("reset-fired").executes(::resetFired))
             .then(debugNode())
             .then(
                 literal("set")
@@ -44,9 +47,32 @@ class ScoreBlockCommand {
                     .then(setting("cooldown", IntegerArgumentType.integer(0)) { rule, context -> rule.copy(cooldownTicks = IntegerArgumentType.getInteger(context, "value")) })
                     .then(setting("holder", StringArgumentType.string()) { rule, context -> rule.copy(holder = StringArgumentType.getString(context, "value")) })
                     .then(setting("track", BoolArgumentType.bool()) { rule, context -> rule.copy(track = BoolArgumentType.getBool(context, "value")) })
-                    .then(choice("operation", ScoreOperation.entries.associateBy { it.name.lowercase() }) { rule, operation -> rule.copy(operation = operation) })
+                    .then(setting("player-cooldown", IntegerArgumentType.integer(0)) { rule, context -> rule.copy(playerCooldownTicks = IntegerArgumentType.getInteger(context, "value")) })
+                    .then(choice("operation", ScoreOperation.entries.associateBy { it.jsonName }) { rule, operation -> rule.copy(operation = operation) })
+                    .then(choice("once", Once.entries.associateBy { it.name.lowercase().replace('_', '-') }) { rule, once -> rule.copy(once = once) })
+                    .then(literal("rule").then(argument("json", StringArgumentType.greedyString()).executes(::setWholeRule)))
                     .then(choice("target", ScoreTarget.entries.associateBy { it.name.lowercase().replace('_', '-') }) { rule, target -> rule.copy(target = target) })
             )
+
+    // A rule with effects and conditions is JSON, which is what a world holds. Whatever is wrong with it is told here
+    // and not found when the block fires.
+    private fun setWholeRule(context: CommandContext<ServerCommandSource>): Int {
+        val entity = lookedAtBlock(context) ?: return fail(context, NOT_LOOKING_AT_ONE)
+        val rule = ScoreRule.fromJson(StringArgumentType.getString(context, "json")) ?: return fail(context, "That is not a score block rule")
+        val problem = rule.problem()
+        if (problem != null) {
+            return fail(context, "Not saved: $problem")
+        }
+        entity.configure(rule)
+        describe(context, rule)
+        return 1
+    }
+
+    private fun resetFired(context: CommandContext<ServerCommandSource>): Int {
+        ScoreBlockRuntime.engine?.ledger?.clear() ?: return fail(context, "The server has not finished starting")
+        say(context, "Score blocks no longer remember what they fired in this run", Formatting.AQUA)
+        return 1
+    }
 
     private fun debugNode(): LiteralArgumentBuilder<ServerCommandSource> =
         literal("debug")
@@ -117,7 +143,7 @@ class ScoreBlockCommand {
 
     private fun test(context: CommandContext<ServerCommandSource>): Int {
         val entity = lookedAtBlock(context) ?: return fail(context, NOT_LOOKING_AT_ONE)
-        val report = entity.fire(context.source.world, ignoreCooldown = true)
+        val report = entity.fire(context.source.world, asTest = true)
         if (!report.fired) {
             return fail(context, "Did not fire: ${report.message}")
         }

@@ -195,11 +195,20 @@ Tests build cards from `src/test/resources/catalog/do2-s2-comp.json` (cards of t
 
 A score block (`agronet:score_block`) changes a scoreboard value when it receives a redstone signal, so a world built only from vanilla redstone can keep scores without a datapack. It fires once on the rising edge of the signal, and not again while the signal stays on. It is a Polymer block, so a vanilla client sees a lodestone, and it needs the Polymer mod in the world spec.
 
-Its rule (`core/.../scoreblock/ScoreRule.kt`) is stored as JSON in the block entity's `rule` tag, so it travels with the world, copies and snapshots. The JSON field names are part of the world format. A rule has an objective, an operation (`add`, `remove`, `set`), an amount, a cooldown in ticks, whether it is tracked, and who it credits:
+Its rule (`core/.../scoreblock/rule/ScoreRule.kt`; the rule model lives in the `rule` package because the client jar copies exactly that package) is stored as JSON in the block entity's `rule` tag, so it travels with the world, copies and snapshots. The JSON field names are part of the world format. A rule has an objective, an operation (`add`, `remove`, `set`), an amount, a cooldown in ticks, whether it is tracked, and who it credits:
 - `claim-owner` (default): the player who queued the run
 - `run-players`: the owner and their party
 - `nearby-players`: players within `radius` blocks
 - `holder`: a named holder such as `$game`, stored in the scores collection under that name
+
+A rule can do more than the one change above. All of it is optional and a rule without it behaves as before:
+- `effects`: a list of changes, each with `objective`, `operation`, `amount`, `from`, `target`, `radius`, `holder`, `track` and its own `if`. What an effect leaves out it takes from the rule. Without `effects` the rule's own `objective`, `operation` and `amount` are the single effect.
+- Operations: `add`, `remove`, `set`, `reset` (the database stores 0), `min`, `max`, `copy` and `add-from` (both read `from`: `{"objective":..,"holder":..}`, a missing holder means the credited player).
+- `if`: a condition checked for each player or holder that would be credited, before any effect runs, so it filters who is credited. Types: `score`, `score-vs-score`, `tag`, `team`, `game-state`, `run-type`, `fired`, and `all`, `any`, `not` to combine them. A score that is not set counts as 0. `tag` only works for online players. An effect's own `if` is checked when the effect comes up and sees the effects before it.
+- `once` (`never`, `per-run`, `per-player`) and `playerCooldownTicks`. Their state is in the `RunLedger`, not in the block, and a new run (a new `runId`) clears it. A sandbox has no new run: use `/score-block reset-fired`. `/score-block test` ignores and does not use up `once` and the cooldowns.
+- `version` is the format version (1). A rule with a newer version does not work and is kept as it is. A rule this Agronet cannot parse is also written back unchanged.
+
+`/score-block set rule <json>` stores a whole rule and refuses one with a problem. `/score-block set once|player-cooldown` and `reset-fired` cover the rest. The editor screen shows only the single-effect fields. It keeps and does not edit the rest, and says so.
 
 The block creates its objective when it first fires. A tracked objective (the default) is stored in dunga-dunga under the run's league each time the block fires, and again for every player who leaves. The tracked objectives are listed in `<world>/data/agronet-tracked-objectives.json`. A sandbox has no run, so there the scoreboard changes but nothing is stored.
 

@@ -17,15 +17,18 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking
 import net.minecraft.text.Text
 import net.minecraft.util.Formatting
 import net.minecraft.util.math.BlockPos
-import org.trackedout.scoreblock.ScoreOperation
-import org.trackedout.scoreblock.ScoreRule
-import org.trackedout.scoreblock.ScoreTarget
+import org.trackedout.scoreblock.rule.ScoreOperation
+import org.trackedout.scoreblock.rule.ScoreRule
+import org.trackedout.scoreblock.rule.ScoreTarget
 import org.trackedout.scoreblock.net.SaveScoreRule
 import org.trackedout.scoreblock.net.TestScoreBlock
 
 private const val PANEL_WIDTH = 400
 private const val FIELD_WIDTH = 180
 private const val ROW_GAP = 4
+private const val ADVANCED_NOTICE =
+    "This rule has effects, conditions or limits that this screen does not edit. They are kept when you save. " +
+        "Change them with /score-block set rule <json>."
 
 /**
  * Edits the [ScoreRule] of the score block at [pos]. The screen only builds a rule, the server checks it again before
@@ -52,19 +55,28 @@ class ScoreBlockEditorScreen(private val pos: BlockPos, initial: ScoreRule) : Ba
         panel.surface(Surface.DARK_PANEL)
 
         panel.child(Components.label(Text.literal("Score block").formatted(Formatting.BOLD)))
-        panel.child(textRow("Objective", rule.objective) { rule = rule.copy(objective = it) })
-        panel.child(cycleRow("Operation", ScoreOperation.entries, { rule.operation }, ScoreOperation::label) { rule = rule.copy(operation = it) })
-        panel.child(numberRow("Amount", rule.amount, "amount") { rule = rule.copy(amount = it) })
+        if (rule.effects.isEmpty()) {
+            addSingleEffectRows(panel)
+        }
         panel.child(numberRow("Cooldown (ticks)", rule.cooldownTicks, "cooldown") { rule = rule.copy(cooldownTicks = it) })
-        panel.child(cycleRow("Credits", ScoreTarget.entries, { rule.target }, ScoreTarget::label) { rule = rule.copy(target = it); showTargetDetails() })
-        panel.child(targetDetails)
         panel.child(checkboxRow("Synced to the database", rule.track) { rule = rule.copy(track = it) })
+        if (rule.hasAdvancedFields()) {
+            panel.child(Components.label(Text.literal(ADVANCED_NOTICE).formatted(Formatting.GRAY)).horizontalSizing(Sizing.fill()))
+        }
         panel.child(problemLabel)
         panel.child(buttons())
 
         root.child(panel)
         showTargetDetails()
         showProblem()
+    }
+
+    private fun addSingleEffectRows(panel: FlowLayout) {
+        panel.child(textRow("Objective", rule.objective) { rule = rule.copy(objective = it) })
+        panel.child(cycleRow("Operation", ScoreOperation.entries.filter { !it.needsSource }, { rule.operation }, ScoreOperation::label) { rule = rule.copy(operation = it) })
+        panel.child(numberRow("Amount", rule.amount, "amount") { rule = rule.copy(amount = it) })
+        panel.child(cycleRow("Credits", ScoreTarget.entries, { rule.target }, ScoreTarget::label) { rule = rule.copy(target = it); showTargetDetails() })
+        panel.child(targetDetails)
     }
 
     private fun buttons(): FlowLayout {
@@ -149,7 +161,7 @@ class ScoreBlockEditorScreen(private val pos: BlockPos, initial: ScoreRule) : Ba
         }
 }
 
-private fun ScoreOperation.label() = name.lowercase()
+private fun ScoreOperation.label() = jsonName
 
 private fun ScoreTarget.label() = when (this) {
     ScoreTarget.CLAIM_OWNER -> "Claim owner"

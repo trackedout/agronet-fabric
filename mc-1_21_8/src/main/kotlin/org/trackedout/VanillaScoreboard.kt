@@ -19,6 +19,11 @@ class VanillaScoreboard(private val scoreboard: Scoreboard) : ScoreboardAccess {
         scoreboard.getOrCreateScore(ScoreHolder.fromName(holder), found).score = value
     }
 
+    override fun resetScore(holder: String, objective: String) {
+        val found = scoreboard.getNullableObjective(objective) ?: return
+        scoreboard.removeScore(ScoreHolder.fromName(holder), found)
+    }
+
     override fun createObjective(name: String) {
         if (!hasObjective(name)) {
             scoreboard.addObjective(name, ScoreboardCriterion.DUMMY, Text.literal(name), ScoreboardCriterion.RenderType.INTEGER, true, null)

@@ -3,6 +3,9 @@ package org.trackedout.scoreblock
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
+import org.trackedout.scoreblock.rule.ScoreOperation
+import org.trackedout.scoreblock.rule.ScoreRule
+import org.trackedout.scoreblock.rule.ScoreTarget
 
 class ScoreRuleTest {
     @Test
@@ -26,7 +29,7 @@ class ScoreRuleTest {
     @Test
     fun `json names are stable because they are stored in the world`() {
         assertEquals(
-            """{"objective":"hh.served","operation":"add","amount":1,"target":"claim-owner","radius":16,"holder":"","cooldownTicks":0,"track":true}""",
+            """{"objective":"hh.served","operation":"add","amount":1,"target":"claim-owner","radius":16,"holder":"","cooldownTicks":0,"track":true,"version":1}""",
             ScoreRule("hh.served").toJson(),
         )
     }

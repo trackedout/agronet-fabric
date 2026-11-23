@@ -87,7 +87,7 @@ jar {
 
     // The editor only needs the rule, not the rest of core
     from(project(':core').sourceSets.main.output) {
-        include 'org/trackedout/scoreblock/ScoreRule*.class'
+        include 'org/trackedout/scoreblock/rule/**'
     }
 }
 
