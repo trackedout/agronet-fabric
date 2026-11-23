@@ -21,6 +21,8 @@ private enum class Tint(val red: Float, val green: Float, val blue: Float) {
     SIGNAL(0.4f, 0.7f, 1.0f),
 }
 
+private data class DrawnBox(val box: Box, val tint: Tint, val strength: Float)
+
 private data class Highlight(val tint: Tint, val startedAt: Long, val lasts: Long)
 
 /** Draws a box that fades out around the score blocks that just did something, see [ScoreBlockDebugKeys] */
@@ -48,13 +50,18 @@ object ScoreBlockHighlights {
         val consumers = context.consumers() ?: return
         val matrices = context.matrixStack() ?: return
         val camera = context.camera().pos
-        val filled = consumers.getBuffer(RenderLayer.getDebugFilledBox())
-        val lines = consumers.getBuffer(RenderLayer.getLines())
-        highlights.forEach { (pos, highlight) ->
+        val boxes = highlights.map { (pos, highlight) ->
             val strength = 1f - ((Util.getMeasuringTimeMs() - highlight.startedAt).toFloat() / highlight.lasts).coerceIn(0f, 1f)
-            val box = Box(pos).expand(OUTLINE_GROWTH).offset(-camera.x, -camera.y, -camera.z)
-            val tint = highlight.tint
+            DrawnBox(Box(pos).expand(OUTLINE_GROWTH).offset(-camera.x, -camera.y, -camera.z), highlight.tint, strength)
+        }
+
+        // Asking for another layer's buffer ends the one before it, so each layer is drawn completely in turn
+        val filled = consumers.getBuffer(RenderLayer.getDebugFilledBox())
+        boxes.forEach { (box, tint, strength) ->
             VertexRendering.drawFilledBox(matrices, filled, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ, tint.red, tint.green, tint.blue, FILL_ALPHA * strength)
+        }
+        val lines = consumers.getBuffer(RenderLayer.getLines())
+        boxes.forEach { (box, tint, strength) ->
             VertexRendering.drawBox(matrices, lines, box, tint.red, tint.green, tint.blue, strength)
         }
         (consumers as? VertexConsumerProvider.Immediate)?.apply {
