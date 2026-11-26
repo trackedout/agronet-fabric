@@ -23,13 +23,18 @@ import com.squareup.moshi.JsonClass
  * 
  *
  * @param defaultCards 
+ * @param copyFrom Slugs of the leagues whose decks a player may copy over this league's deck
  */
 
 
 data class LeagueDeck (
 
     @Json(name = "defaultCards")
-    val defaultCards: kotlin.collections.List<kotlin.String>? = null
+    val defaultCards: kotlin.collections.List<kotlin.String>? = null,
+
+    /* Slugs of the leagues whose decks a player may copy over this league's deck */
+    @Json(name = "copyFrom")
+    val copyFrom: kotlin.collections.List<kotlin.String>? = null
 
 )
 
