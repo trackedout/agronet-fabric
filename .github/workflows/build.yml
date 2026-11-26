@@ -48,9 +48,18 @@ jobs:
           fileName: 'scoreboards.json'
           out-file-path: 'brilliance-configs'
 
+      - name: checkout brilliance for the card parity tests
+        uses: actions/checkout@v4
+        with:
+          repository: trackedout/Brilliance
+          token: ${{ secrets.WORKER_PAT }}
+          path: brilliance
+
       - name: build
         env:
           ORG_GRADLE_PROJECT_scoreboards_json: brilliance-configs/scoreboards.json
+          ORG_GRADLE_PROJECT_brilliance_functions: ${{ github.workspace }}/brilliance/Brilliance Datapack/data/do2/functions
+          ORG_GRADLE_PROJECT_brilliance_command_blocks: ${{ github.workspace }}/brilliance/JSON/command_blocks
         run: ./gradlew build
 
       - name: capture build artifacts
