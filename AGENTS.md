@@ -21,6 +21,7 @@ core/src/main/kotlin/org/trackedout/
 ├── cards/                      # Card planning and ops (no Minecraft types)
 ├── data/                       # Catalogs, league registry, card and scoreboard data classes
 ├── rewrite/                    # Block rewrite rules and engine
+├── audit/                      # card-audit: compares the cards in world containers with the catalog
 ├── fs/                         # Datapack zip rewriting
 └── client/                     # Generated API client (dunga-dunga REST API), see core/openapi-config.yaml
 
@@ -181,6 +182,7 @@ Tests build cards from `src/test/resources/catalog/do2-s2-comp.json` (cards of t
 - `do2-card play|buy|available <slug>` replaces the generated `do2:cards/<family>/<slug>` functions: same chat log, scoreboard changes and `unique_card_counting` call, then the Agronet card event (via `CardInteractionCommand.process`). Plans live in `cards/CardPlans.kt`; `CardDispatch.kt` ports the dispatch tables from `Brilliance/generators/card_dispatch.py`.
 - `CardParityTest` parses the committed `.mcfunction` files and compares them to the plans. It reads the cards from the catalog fixture, the datapack from `brilliance_functions` and the command block inventory from `brilliance_command_blocks` (gradle.properties, override with `ORG_GRADLE_PROJECT_<name>`). After changing card data or the generators, rerun `./gradlew test`.
 - `rewrite-blocks dry-run|apply [options]`, `undo <report>`, `dump-rules [file]` rewrite command block calls to the commands above. `apply` and `undo` only run on builders and sandbox servers. Reports are written to `agronet-reports/` in the server directory. Options: `box=x1,y1,z1,x2,y2,z2 minecarts inventory=<path> rules=<json>`. Rules come from a `RewriteRuleSource` (`rewrite/RewriteRules.kt`).
+- `card-audit [box=x1,y1,z1,x2,y2,z2] [league=<slug>] [all]` (permission `trackedout.serveradmin.card-audit`, read only, any server) checks that every card of the league's catalog is in a hopper or hopper minecart of the box (default the dungeon box) exactly as the catalog has it, because those hoppers filter the cards in the game. It reports cards without a stack, stacks whose tag differs (with the field, expected and actual value), stacks named like a card with other `CustomModelData`, and writes `agronet-reports/card-audit-<timestamp>.json`. `all` checks every container, which also reports loot and stock items that have no `tracked` tag. It compares against the catalog the server loaded at startup, so restart a server after a catalog sync before trusting it. Run it after a catalog or datapack change, `rcon-cli card-audit` on a dungeon pod works.
 
 ## Conventions
 

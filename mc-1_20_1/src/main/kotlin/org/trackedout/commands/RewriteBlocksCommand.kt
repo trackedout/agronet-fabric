@@ -44,8 +44,6 @@ import org.trackedout.rewrite.UndoPlanner
 import org.trackedout.rewrite.WorldBlocks
 import java.io.File
 import java.time.Instant
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
 
 /**
  * `rewrite-blocks`: replaces calls to Brilliance functions in command blocks with Agronet commands.
@@ -285,14 +283,7 @@ class RewriteBlocksCommand(
     private fun resolve(server: MinecraftServer, path: String): File =
         File(path).let { if (it.isAbsolute) it else File(server.runDirectory, path) }
 
-    private fun reportFile(server: MinecraftServer, prefix: String): File {
-        val timestamp = TIMESTAMP_FORMAT.format(Instant.now())
-        val directory = File(server.runDirectory, REPORT_DIRECTORY)
-        return generateSequence(0) { it + 1 }
-            .map { File(directory, "$prefix-$timestamp${if (it == 0) "" else "-$it"}.json") }
-            .first { !it.exists() }
-            .canonicalFile
-    }
+    private fun reportFile(server: MinecraftServer, prefix: String): File = ReportFiles.next(server, prefix)
 
     private fun say(source: ServerCommandSource, message: String): Int {
         source.sendFeedback({ Text.literal(message) }, true)
@@ -302,10 +293,5 @@ class RewriteBlocksCommand(
     private fun fail(source: ServerCommandSource, message: String): Int {
         source.sendFeedback({ Text.literal(message).formatted(Formatting.RED) }, false)
         return 0
-    }
-
-    companion object {
-        const val REPORT_DIRECTORY = "agronet-reports"
-        private val TIMESTAMP_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC)
     }
 }

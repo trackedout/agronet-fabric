@@ -36,6 +36,7 @@ import org.trackedout.actions.ReturnDungeonItemsToDeckAction
 import org.trackedout.client.models.Event
 import org.trackedout.cards.CardFamily
 import org.trackedout.cards.CardPlans
+import org.trackedout.commands.CardAuditCommand
 import org.trackedout.commands.CardInteractionCommand
 import org.trackedout.commands.DoCardCommand
 import org.trackedout.commands.LogEventCommand
@@ -205,6 +206,11 @@ object Agronet : ModInitializer {
         val rewriteBlocksCommand = RewriteBlocksCommand(serverName, eventsApi)
         CommandRegistrationCallback.EVENT.register { dispatcher, _, _ ->
             dispatcher.register(rewriteBlocksCommand.node())
+        }
+
+        val cardAuditCommand = CardAuditCommand(serverName)
+        CommandRegistrationCallback.EVENT.register { dispatcher, _, _ ->
+            dispatcher.register(cardAuditCommand.node())
         }
 
         val itemInteractionCommand = CardInteractionCommand(inventoryApi, eventsApi, serverName)

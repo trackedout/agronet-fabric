@@ -85,7 +85,7 @@ jar {
         rename { "${it}_${project.base.archivesName.get()}" }
     }
 
-    // The editor only needs the rule, not the rest of core
+    // The editor only needs the rule model, which core keeps in one package for this reason, not the rest of core
     from(project(':core').sourceSets.main.output) {
         include 'org/trackedout/scoreblock/rule/**'
     }

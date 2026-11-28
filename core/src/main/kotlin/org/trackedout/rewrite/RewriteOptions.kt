@@ -46,7 +46,7 @@ data class RewriteOptions(
             return options
         }
 
-        private fun parseBox(value: String): BoxBounds {
+        internal fun parseBox(value: String): BoxBounds {
             val numbers = value.split(",").map { it.toIntOrNull() }
             require(numbers.size == 6 && numbers.all { it != null }) { "box needs six integers: x1,y1,z1,x2,y2,z2" }
             val (x1, y1, z1, x2, y2, z2) = numbers.map { it!! }
