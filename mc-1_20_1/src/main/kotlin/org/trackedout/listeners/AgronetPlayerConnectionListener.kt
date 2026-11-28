@@ -32,6 +32,9 @@ import org.trackedout.data.LeagueRegistry
 val json = Json { ignoreUnknownKeys = true }
 
 private const val RUN_TYPE_OBJECTIVE = "do2.utility.runType"
+private const val RUN_ACTIVE_OBJECTIVE = "do2.run.active"
+private const val DUNGEON_HOLDER = "\$dungeon"
+private val COOP_GIVE_MAP_FUNCTION = Identifier("do2", "scoreboard/triggers/triggered/coop/give_map")
 
 class AgronetPlayerConnectionListener(
     private val scoreApi: ScoreApi,
@@ -121,7 +124,35 @@ class AgronetPlayerConnectionListener(
             }
         }
 
+        if (RunContext.isCoopJoiner(playerName)) {
+            giveCoopMap(server, handler.player)
+        }
+
         logger.info("Finished handling join event for $playerName in ${System.currentTimeMillis() - joinEventStartTime}ms")
+    }
+
+    // Brilliance's give_map is what the co-op menu's MAP button runs. Late joiners are spectators, not co-op players
+    private fun giveCoopMap(server: MinecraftServer, player: ServerPlayerEntity) {
+        try {
+            if (!isRunWaitingToStart(server)) {
+                return
+            }
+            val manager = server.commandFunctionManager
+            val function = manager.getFunction(COOP_GIVE_MAP_FUNCTION).orElse(null)
+            if (function == null) {
+                logger.warn("Function $COOP_GIVE_MAP_FUNCTION does not exist, not giving ${player.entityName} a co-op map")
+                return
+            }
+            manager.execute(function, player.commandSource.withSilent().withMaxLevel(2))
+            logger.info("Gave ${player.entityName} a co-op map")
+        } catch (e: Exception) {
+            logger.error("Failed to give ${player.entityName} a co-op map", e)
+        }
+    }
+
+    private fun isRunWaitingToStart(server: MinecraftServer): Boolean {
+        val objective = server.scoreboard.getNullableObjective(RUN_ACTIVE_OBJECTIVE) ?: return false
+        return server.scoreboard.getPlayerScore(DUNGEON_HOLDER, objective).score == 0
     }
 
     private fun setRunTypeScore(server: MinecraftServer, playerName: String) {

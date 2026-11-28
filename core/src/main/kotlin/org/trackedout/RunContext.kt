@@ -39,6 +39,9 @@ data object RunContext {
 
     fun isRunPlayer(playerName: String) = playerName in runPlayers
 
+    // Anyone on an initialized run who is not its owner is a co-op player (the owner opens the world to them)
+    fun isCoopJoiner(playerName: String) = initialized && claimOwner != null && playerName != claimOwner
+
     // True exactly once, when the claim owner first joins, so a rejoin does not get a second deck
     @Synchronized
     fun takeDeckHandout(playerName: String): Boolean {
