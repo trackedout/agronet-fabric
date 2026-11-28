@@ -1,5 +1,7 @@
 package org.trackedout.audit
 
+import kotlinx.serialization.Serializable
+
 /** The stacks of one card that differ from the catalog in the same way, which is one problem to fix. */
 data class MismatchGroup(val differences: List<FieldDifference>, val locations: List<StackLocation>)
 
@@ -31,3 +33,14 @@ fun List<FieldDifference>.sharedByValue(): List<SharedDifference> =
 
 // The values of the differences are JSON, so a text is in quotes
 private fun String.unquoted() = removeSurrounding("\"")
+
+/** A container with the slots that hold the stacks found in it. */
+@Serializable
+data class ContainerLocation(val container: String, val x: Int, val y: Int, val z: Int, val slots: List<Int>)
+
+/** One entry per container, so the stacks in several slots of one container are one place to go to. */
+fun List<StackLocation>.byContainer(): List<ContainerLocation> =
+    groupBy { listOf(it.container, it.x, it.y, it.z) }.values.map { inContainer ->
+        val first = inContainer.first()
+        ContainerLocation(first.container, first.x, first.y, first.z, inContainer.map { it.slot }.sorted())
+    }

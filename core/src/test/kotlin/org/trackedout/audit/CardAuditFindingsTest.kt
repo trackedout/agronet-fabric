@@ -9,7 +9,7 @@ class CardAuditFindingsTest {
     private val colour = listOf(FieldDifference("NameFormat.color", "\"#80c71f\"", "\"#3c44aa\""), FieldDifference("display.Name.color", "\"#80c71f\"", "\"#3c44aa\""))
     private val tracked = listOf(FieldDifference("tracked", "0", null))
 
-    private fun result(vararg mismatches: CardMismatch) = CardAuditResult(10, 5, emptyList(), mismatches.toList(), emptyList(), emptyMap())
+    private fun result(vararg mismatches: CardMismatch) = CardAuditResult(10, 0, 5, emptyList(), mismatches.toList(), emptyList(), emptyMap())
 
     @Test
     fun `stacks of a card that differ the same way are one group`() {
@@ -47,5 +47,19 @@ class CardAuditFindingsTest {
     @Test
     fun `a missing field has no actual value`() {
         assertEquals(listOf(SharedDifference(listOf("tracked"), "0", null)), tracked.sharedByValue())
+    }
+
+    @Test
+    fun `stacks in slots of one container are one location`() {
+        val locations = listOf(here, here.copy(slot = 3), there).byContainer()
+
+        assertEquals(listOf(ContainerLocation("minecraft:hopper", 1, 2, 3, listOf(0, 3)), ContainerLocation("minecraft:hopper", 4, 5, 6, listOf(0))), locations)
+    }
+
+    @Test
+    fun `a hopper minecart in the same block as a hopper is another location`() {
+        val minecart = here.copy(container = "minecraft:hopper_minecart")
+
+        assertEquals(2, listOf(here, minecart).byContainer().size)
     }
 }

@@ -35,6 +35,10 @@ class AgronetEnvironment(
     val leagueSlug: String?
         get() = value("LEAGUE_SLUG")
 
+    /** True on the dev cluster (burn), whose entrypoint sets ENV_NAME=dev */
+    val isDevCluster: Boolean
+        get() = value("ENV_NAME") == DEV_ENVIRONMENT
+
     fun applyTo(runContext: RunContext) {
         runContext.serverName = serverName
         runContext.dungeonType = dungeonType
@@ -47,6 +51,7 @@ class AgronetEnvironment(
     companion object {
         const val DEFAULT_API_PATH = "http://localhost:3000/v1"
         const val DEFAULT_DUNGEON_TYPE = "default"
+        const val DEV_ENVIRONMENT = "dev"
 
         fun toServerName(rawName: String): String {
             if (!rawName.contains(DUNGEON_POD_PREFIX)) {

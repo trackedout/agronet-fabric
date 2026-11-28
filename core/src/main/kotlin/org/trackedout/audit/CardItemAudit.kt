@@ -10,6 +10,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import org.trackedout.cards.CardCatalog
 import org.trackedout.cards.CatalogCard
+import org.trackedout.rewrite.BoxBounds
 import org.trackedout.rewrite.ReportBox
 
 private const val MODEL_DATA = "CustomModelData"
@@ -45,6 +46,8 @@ data class WrongModelData(val card: String, val location: StackLocation, val mod
 @Serializable
 data class CardAuditResult(
     val scannedStacks: Int,
+    // Stacks in the skipped areas, which are not part of any other count
+    val skippedStacks: Int,
     val cardStacks: Int,
     val cardsWithoutStack: List<String>,
     val mismatches: List<CardMismatch>,
@@ -64,17 +67,19 @@ data class CardAuditResult(
  * and the `CustomModelData` of a catalog card, which is how the datapack tells cards apart. Its tag must then
  * equal the card's tag, otherwise a hopper, dropper or deck check in the game does not recognise it.
  */
-class CardItemAudit(private val cards: CardCatalog) {
+class CardItemAudit(private val cards: CardCatalog, private val skippedAreas: List<BoxBounds> = emptyList()) {
     private val cardsByModel: Map<ModelKey, CatalogCard> = indexByModel(cards)
     private val cardsByName: Map<String, CatalogCard> = cardsByModel.values.associateBy { it.name.trim() }
     private val cardItems: Set<String> = cardsByModel.keys.map { it.itemId }.toSet()
 
-    fun audit(stacks: List<ScannedStack>): CardAuditResult {
+    fun audit(scanned: List<ScannedStack>): CardAuditResult {
+        val (skipped, stacks) = scanned.partition(::isInSkippedArea)
         val cardStacks = stacks.mapNotNull { stack -> cardOf(stack)?.let { card -> card to stack } }
         val otherStacks = stacks.filter { cardOf(it) == null }
 
         return CardAuditResult(
             scannedStacks = stacks.size,
+            skippedStacks = skipped.size,
             cardStacks = cardStacks.size,
             cardsWithoutStack = cards.slugs.minus(cardStacks.map { it.first.slug }.toSet()).sorted(),
             mismatches = cardStacks.mapNotNull { (card, stack) -> mismatchOf(card, stack) },
@@ -82,6 +87,8 @@ class CardItemAudit(private val cards: CardCatalog) {
             unknownModelData = unknownModelData(otherStacks),
         )
     }
+
+    private fun isInSkippedArea(stack: ScannedStack) = skippedAreas.any { it.contains(stack.x, stack.y, stack.z) }
 
     private fun cardOf(stack: ScannedStack): CatalogCard? =
         stack.modelData?.let { cardsByModel[ModelKey(stack.itemId, it)] }

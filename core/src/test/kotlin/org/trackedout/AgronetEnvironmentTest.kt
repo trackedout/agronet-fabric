@@ -2,7 +2,9 @@ package org.trackedout
 
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class AgronetEnvironmentTest {
@@ -68,5 +70,15 @@ class AgronetEnvironmentTest {
         assertEquals("do2-s2", RunContext.dungeonType)
         assertEquals("do2-s2", RunContext.worldSlug)
         assertNull(RunContext.worldSnapshot)
+    }
+
+    @Test
+    fun `ENV_NAME dev is the dev cluster`() {
+        assertTrue(environment("ENV_NAME" to "dev").isDevCluster)
+    }
+
+    @Test
+    fun `a server without ENV_NAME is not on the dev cluster`() {
+        assertFalse(environment().isDevCluster)
     }
 }

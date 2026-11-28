@@ -8,13 +8,14 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.trackedout.CatalogFixture
 import org.trackedout.cards.CatalogCard
+import org.trackedout.rewrite.BoxBounds
 
 class CardItemAuditTest {
     private val cards = CatalogFixture.load().cardCatalog
     private val audit = CardItemAudit(cards)
 
-    private fun stackOf(card: CatalogCard, x: Int = 0, tag: JsonObject? = card.tag) =
-        ScannedStack("minecraft:hopper", x, 10, 0, 0, card.id, tag)
+    private fun stackOf(card: CatalogCard, x: Int = 0, tag: JsonObject? = card.tag, container: String = "minecraft:hopper") =
+        ScannedStack(container, x, 10, 0, 0, card.id, tag)
 
     private fun everyCard() = cards.slugs.mapIndexed { index, slug -> stackOf(cards.require(slug), x = index) }
 
@@ -99,5 +100,44 @@ class CardItemAuditTest {
         val result = audit.audit(listOf(stone))
 
         assertTrue(result.unknownModelData.isEmpty())
+    }
+
+    @Test
+    fun `a stack in a skipped area is not checked`() {
+        val card = cards.require("chill_step")
+        val skipping = CardItemAudit(cards, listOf(BoxBounds(0, 0, 0, 10, 20, 10)))
+
+        val result = skipping.audit(listOf(stackOf(card, x = 5, tag = withoutKey(card.tag, "tracked"))))
+
+        assertTrue(result.mismatches.isEmpty())
+    }
+
+    @Test
+    fun `a skipped stack is counted as skipped`() {
+        val card = cards.require("chill_step")
+        val skipping = CardItemAudit(cards, listOf(BoxBounds(0, 0, 0, 10, 20, 10)))
+
+        val result = skipping.audit(listOf(stackOf(card, x = 5), stackOf(card, x = 50)))
+
+        assertEquals(1 to 1, result.skippedStacks to result.scannedStacks)
+    }
+
+    @Test
+    fun `a card only in a skipped area has no stack`() {
+        val card = cards.require("chill_step")
+        val skipping = CardItemAudit(cards, listOf(BoxBounds(0, 0, 0, 10, 20, 10)))
+
+        val result = skipping.audit(listOf(stackOf(card, x = 5)))
+
+        assertTrue("chill_step" in result.cardsWithoutStack)
+    }
+
+    @Test
+    fun `a stack in a chest that only misses tracked is a mismatch`() {
+        val card = cards.require("chill_step")
+
+        val result = audit.audit(listOf(stackOf(card, tag = withoutKey(card.tag, "tracked"), container = "minecraft:chest")))
+
+        assertEquals(listOf("chill_step"), result.mismatchedCards)
     }
 }

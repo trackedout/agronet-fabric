@@ -42,6 +42,7 @@ import org.trackedout.commands.DoCardCommand
 import org.trackedout.commands.LogEventCommand
 import org.trackedout.commands.RewriteBlocksCommand
 import org.trackedout.commands.SnapshotCommand
+import org.trackedout.rewrite.RewriteSafety
 import org.trackedout.fs.enforceEditGamerules
 import org.trackedout.listeners.AgronetPlayerConnectionListener
 import org.trackedout.listeners.CommandBlockOutputListener
@@ -208,7 +209,7 @@ object Agronet : ModInitializer {
             dispatcher.register(rewriteBlocksCommand.node())
         }
 
-        val cardAuditCommand = CardAuditCommand(serverName)
+        val cardAuditCommand = CardAuditCommand(serverName, RewriteSafety.isApplyAllowed(serverName) || environment.isDevCluster)
         CommandRegistrationCallback.EVENT.register { dispatcher, _, _ ->
             dispatcher.register(cardAuditCommand.node())
         }

@@ -1,11 +1,15 @@
 package org.trackedout.audit
 
+import net.minecraft.block.ChestBlock
+import net.minecraft.block.entity.BlockEntity
+import net.minecraft.block.enums.ChestType
 import net.minecraft.block.entity.HopperBlockEntity
 import net.minecraft.entity.EntityType
 import net.minecraft.inventory.Inventory
 import net.minecraft.item.ItemStack
 import net.minecraft.registry.Registries
 import net.minecraft.server.world.ServerWorld
+import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.Box
 import org.trackedout.rewrite.BoxBounds
 import org.trackedout.rewrite.WorldBlocks
@@ -22,6 +26,30 @@ class WorldCardStacks(private val world: ServerWorld) {
             blockStacks(box, allContainers) + hopperMinecartStacks(box)
         }
 
+    /**
+     * The container at [pos] with its stacks, and for a double chest the other half too. Empty when there is no
+     * container there. Each half is its own block entity, so its stacks keep their own position and slots.
+     */
+    fun containersAt(pos: BlockPos): List<FoundContainer> =
+        (listOf(pos) + listOfNotNull(otherHalfOfChest(pos))).mapNotNull(::containerAt)
+
+    private fun containerAt(pos: BlockPos): FoundContainer? {
+        val blockEntity = world.getBlockEntity(pos) ?: return null
+        val inventory = blockEntity as? Inventory ?: return null
+        val id = containerId(blockEntity)
+        return FoundContainer(pos, id, inventory, stacksOf(inventory, id, pos.x, pos.y, pos.z))
+    }
+
+    private fun otherHalfOfChest(pos: BlockPos): BlockPos? {
+        val state = world.getBlockState(pos)
+        if (state.block !is ChestBlock || state.get(ChestBlock.CHEST_TYPE) == ChestType.SINGLE) {
+            return null
+        }
+        return pos.offset(ChestBlock.getFacing(state))
+    }
+
+    private fun containerId(blockEntity: BlockEntity) = Registries.BLOCK_ENTITY_TYPE.getId(blockEntity.type).toString()
+
     private fun blockStacks(box: BoxBounds, allContainers: Boolean): List<ScannedStack> =
         worldBlocks.chunksOf(box).flatMap { chunkPos ->
             world.getChunk(chunkPos.x, chunkPos.z).blockEntities.values.toList()
@@ -29,8 +57,7 @@ class WorldCardStacks(private val world: ServerWorld) {
                 .filter { if (allContainers) it is Inventory else it is HopperBlockEntity }
                 .sortedWith(compareBy({ it.pos.x }, { it.pos.y }, { it.pos.z }))
                 .flatMap { blockEntity ->
-                    val container = Registries.BLOCK_ENTITY_TYPE.getId(blockEntity.type).toString()
-                    stacksOf(blockEntity as Inventory, container, blockEntity.pos.x, blockEntity.pos.y, blockEntity.pos.z)
+                    stacksOf(blockEntity as Inventory, containerId(blockEntity), blockEntity.pos.x, blockEntity.pos.y, blockEntity.pos.z)
                 }
         }
 
@@ -61,3 +88,6 @@ class WorldCardStacks(private val world: ServerWorld) {
             tag = stack.nbt?.let(NbtJson::toJson),
         )
 }
+
+/** A container block found in the world, its inventory and the stacks in it. */
+class FoundContainer(val pos: BlockPos, val id: String, val inventory: Inventory, val stacks: List<ScannedStack>)

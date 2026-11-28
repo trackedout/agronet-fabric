@@ -11,40 +11,69 @@ import net.minecraft.server.command.CommandManager.literal
 import net.minecraft.server.command.ServerCommandSource
 import net.minecraft.text.Text
 import net.minecraft.util.Formatting
+import net.minecraft.util.hit.BlockHitResult
+import net.minecraft.util.hit.HitResult
 import org.slf4j.LoggerFactory
 import org.trackedout.RunContext
 import org.trackedout.audit.CardAuditChat
+import org.trackedout.audit.CardFixChat
+import org.trackedout.audit.CardFixReport
+import org.trackedout.audit.CardStackFixer
+import org.trackedout.audit.FixedContainer
+import org.trackedout.audit.CardAuditHelp
 import org.trackedout.audit.CardAuditOptions
 import org.trackedout.audit.CardAuditReport
 import org.trackedout.audit.CardAuditResult
 import org.trackedout.audit.CardItemAudit
+import org.trackedout.audit.Cubbies
 import org.trackedout.audit.WorldCardStacks
 import org.trackedout.data.LeagueCatalog
+import org.trackedout.data.LeagueRegistry
 import java.time.Instant
 
 /**
- * `card-audit [options]`: checks that every card of the league's catalog is in a hopper of the world exactly as
- * the catalog has it, because the hoppers filter the cards in the game. It changes nothing.
+ * `card-audit`: checks the cards in the world against the league's catalog, because the hoppers filter the cards
+ * in the game and only let through a card with exactly the catalog's tag. It changes nothing.
  *
- * Options are space separated: `box=x1,y1,z1,x2,y2,z2 league=<slug> all` (`all` checks every container, not only hoppers).
+ *  - `card-audit` shows the help
+ *  - `card-audit hoppers [options]` checks the hoppers and hopper minecarts
+ *  - `card-audit all [options]` checks every container
+ *  - `card-audit fix` gives the cards in the container the player looks at the catalog's tag. It only runs where [fixAllowed]:
+ *    builders, sandboxes and the dev cluster, whose dungeons reload their world on every start
+ *
+ * Options are space separated: `box=x1,y1,z1,x2,y2,z2 league=<slug>`.
  */
-class CardAuditCommand(private val serverName: String) {
+class CardAuditCommand(private val serverName: String, private val fixAllowed: Boolean) {
     private val logger = LoggerFactory.getLogger("Agronet")
     private val reportJson = Json { prettyPrint = true; prettyPrintIndent = "  "; encodeDefaults = true }
 
     fun node(): LiteralArgumentBuilder<ServerCommandSource> =
-        literal("card-audit")
+        literal(CardAuditHelp.COMMAND)
             .requires(Permissions.require("trackedout.serveradmin.card-audit", 4))
-            .executes { context -> guarded(context, null) }
+            .executes { context -> help(context.source) }
+            .then(auditNode(CardAuditHelp.HOPPERS, allContainers = false))
+            .then(auditNode(CardAuditHelp.ALL, allContainers = true))
+            .then(literal(CardAuditHelp.FIX).executes { context -> guardedFix(context.source) })
+
+    private fun auditNode(name: String, allContainers: Boolean) =
+        literal(name)
+            .executes { context -> guarded(context, null, allContainers) }
             .then(
-                argument("options", StringArgumentType.greedyString()).executes { context ->
-                    guarded(context, StringArgumentType.getString(context, "options"))
-                }
+                argument("options", StringArgumentType.greedyString())
+                    .suggests { _, builder -> CardAuditHelp.suggestOptions(builder, worldLeagues()) }
+                    .executes { context -> guarded(context, StringArgumentType.getString(context, "options"), allContainers) }
             )
 
-    private fun guarded(context: CommandContext<ServerCommandSource>, optionsText: String?): Int =
+    private fun help(source: ServerCommandSource): Int {
+        reply(source, CardAuditHelp.message())
+        return 1
+    }
+
+    private fun worldLeagues(): List<String> = RunContext.worldSlug?.let(LeagueRegistry::slugsInWorld).orEmpty()
+
+    private fun guarded(context: CommandContext<ServerCommandSource>, optionsText: String?, allContainers: Boolean): Int =
         try {
-            audit(context.source, CardAuditOptions.parse(optionsText))
+            audit(context.source, CardAuditOptions.parse(optionsText).copy(allContainers = allContainers))
         } catch (e: IllegalArgumentException) {
             fail(context.source, e.message ?: "Invalid arguments")
         } catch (e: Exception) {
@@ -52,11 +81,53 @@ class CardAuditCommand(private val serverName: String) {
             fail(context.source, "card-audit failed: ${e.message}")
         }
 
+    private fun guardedFix(source: ServerCommandSource): Int =
+        try {
+            fix(source)
+        } catch (e: Exception) {
+            logger.error("card-audit fix failed: ${e.message}", e)
+            fail(source, "card-audit fix failed: ${e.message}")
+        }
+
+    private fun fix(source: ServerCommandSource): Int {
+        if (!fixAllowed) {
+            return fail(source, "card-audit fix only changes builders, sandboxes and dev servers, this is $serverName")
+        }
+        val player = source.player ?: return fail(source, "card-audit fix needs a player, it fixes the container they look at")
+        val hit = player.raycast(REACH_BLOCKS, 1.0f, false) as? BlockHitResult
+        val pos = hit?.takeIf { it.type == HitResult.Type.BLOCK }?.blockPos
+            ?: return fail(source, "Look at a container within $REACH_BLOCKS blocks")
+        val containers = WorldCardStacks(source.world).containersAt(pos)
+        if (containers.isEmpty()) {
+            return fail(source, "The block at ${pos.x} ${pos.y} ${pos.z} is not a container")
+        }
+
+        val catalog = catalogOf(CardAuditOptions())
+        val fixer = CardStackFixer(catalog.cardCatalog)
+        val fixed = containers.map(fixer::fix)
+        val reportPath = fixed.takeIf { result -> result.any { it.fixed.isNotEmpty() } }?.let { writeFixReport(source, catalog.slug, it) }
+
+        fixed.forEach { container ->
+            val where = container.container
+            container.fixed.forEach { logger.info("card-audit fix ${it.card} in slot ${it.slot} at ${where.x} ${where.y} ${where.z} by ${player.name.string}") }
+        }
+        reply(source, CardFixChat(catalog.slug, fixed, { catalog.cardCatalog.require(it).name }, reportPath).message())
+        return 1
+    }
+
+    private fun writeFixReport(source: ServerCommandSource, league: String, containers: List<FixedContainer>): String {
+        val report = CardFixReport(Instant.now().toString(), serverName, source.player?.name?.string, league, containers)
+        val file = ReportFiles.next(source.server, "card-audit-fix")
+        file.parentFile.mkdirs()
+        file.writeText(reportJson.encodeToString(report) + "\n")
+        return file.absolutePath
+    }
+
     private fun audit(source: ServerCommandSource, options: CardAuditOptions): Int {
         val catalog = catalogOf(options)
         val worldStacks = WorldCardStacks(source.world)
         val stacks = worldStacks.scan(options.box, options.allContainers)
-        val result = CardItemAudit(catalog.cardCatalog).audit(stacks)
+        val result = CardItemAudit(catalog.cardCatalog, Cubbies.AREAS).audit(stacks)
 
         val report = CardAuditReport(
             timestamp = Instant.now().toString(),
@@ -95,7 +166,23 @@ class CardAuditCommand(private val serverName: String) {
 
     // A player gets the message even when the sendCommandFeedback game rule is off, the console and rcon get it as feedback
     private fun reply(source: ServerCommandSource, message: Text) {
-        source.player?.sendMessage(message) ?: source.sendFeedback({ message }, false)
+        val player = source.player
+        if (player != null) {
+            player.sendMessage(message)
+            return
+        }
+        logger.info("card-audit result:\n${message.string}")
+        source.sendFeedback({ consoleMessage(message) }, false)
+    }
+
+    // An rcon response is limited to about 4 KB, a longer one fails in rcon-cli
+    private fun consoleMessage(message: Text): Text {
+        val text = message.string
+        if (text.toByteArray().size <= RCON_RESPONSE_LIMIT) {
+            return message
+        }
+        val header = text.lines().take(HEADER_LINES).joinToString("\n")
+        return Text.literal("$header\nThe full result is too long for the console, it is in the server log and the report")
     }
 
     private fun fail(source: ServerCommandSource, message: String): Int {
@@ -103,4 +190,10 @@ class CardAuditCommand(private val serverName: String) {
         return 0
     }
 
+
+    private companion object {
+        const val REACH_BLOCKS = 8.0
+        const val RCON_RESPONSE_LIMIT = 4000
+        const val HEADER_LINES = 3
+    }
 }
