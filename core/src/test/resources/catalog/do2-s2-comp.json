@@ -288,21 +288,21 @@
       "maxCopies": 3,
       "tag": {
         "NameFormat": {
-          "color": "#3c44aa",
-          "OriginalName": "{\"color\":\"#3C44AA\",\"text\":\"✧ Chill Step ✧\"}",
-          "ModifiedName": "{\"color\":\"#3C44AA\",\"text\":\"✧ Chill Step ✧\"}"
+          "color": "#80c71f",
+          "OriginalName": "{\"color\":\"#80c71f\",\"text\":\"✧ Chill Step ✧\"}",
+          "ModifiedName": "{\"color\":\"#80c71f\",\"text\":\"✧ Chill Step ✧\"}"
         },
         "CustomModelData": 127,
         "CustomRoleplayData": "1b",
         "display": {
-          "Name": "{\"color\":\"#3C44AA\",\"text\":\"✧ Chill Step ✧\"}"
+          "Name": "{\"color\":\"#80c71f\",\"text\":\"✧ Chill Step ✧\"}"
         },
         "tracked": "0b"
       },
       "name": "✧ Chill Step ✧",
       "lore": [
         "{\"bold\":true,\"italic\":false,\"color\":\"#F9FFFE\",\"text\":\"-----\"}",
-        "{\"color\":\"#3C44AA\",\"text\":\"Uncommon\"}",
+        "{\"color\":\"#80c71f\",\"text\":\"Uncommon\"}",
         "{\"extra\":[{\"color\":\"#9D9D97\",\"text\":\"Limit: \"},{\"bold\":false,\"italic\":false,\"color\":\"#F9FFFE\",\"text\":\"3\"}],\"text\":\"\"}",
         "{\"bold\":true,\"italic\":false,\"color\":\"#F9FFFE\",\"text\":\"-----\"}",
         "{\"extra\":[{\"extra\":[{\"italic\":false,\"color\":\"#9D9D97\",\"text\":\"Future \"},{\"color\":\"gray\",\"text\":\"✧ Sneak ✧\"}],\"text\":\"\"},{\"italic\":false,\"color\":\"#9D9D97\",\"text\":\" cards played\"}],\"text\":\"\"}",
@@ -561,14 +561,14 @@
       "maxCopies": 3,
       "tag": {
         "NameFormat": {
-          "color": "#3c44aa",
-          "OriginalName": "{\"color\":\"#3C44AA\",\"text\":\"✧ Eyes on the Prize ✧\"}",
-          "ModifiedName": "{\"color\":\"#3C44AA\",\"text\":\"✧ Eyes on the Prize ✧\"}"
+          "color": "#80c71f",
+          "OriginalName": "{\"color\":\"#80c71f\",\"text\":\"✧ Eyes on the Prize ✧\"}",
+          "ModifiedName": "{\"color\":\"#80c71f\",\"text\":\"✧ Eyes on the Prize ✧\"}"
         },
         "CustomModelData": 129,
         "CustomRoleplayData": "1b",
         "display": {
-          "Name": "{\"color\":\"#3C44AA\",\"text\":\"✧ Eyes on the Prize ✧\"}"
+          "Name": "{\"color\":\"#80c71f\",\"text\":\"✧ Eyes on the Prize ✧\"}"
         },
         "tracked": "0b"
       },
@@ -775,14 +775,14 @@
       "maxCopies": 3,
       "tag": {
         "NameFormat": {
-          "color": "#80c71f",
-          "OriginalName": "{\"color\":\"#80C71F\",\"text\":\"✧ Nimble Looting ✧\"}",
-          "ModifiedName": "{\"color\":\"#80C71F\",\"text\":\"✧ Nimble Looting ✧\"}"
+          "color": "#3c44aa",
+          "OriginalName": "{\"color\":\"#3c44aa\",\"text\":\"✧ Nimble Looting ✧\"}",
+          "ModifiedName": "{\"color\":\"#3c44aa\",\"text\":\"✧ Nimble Looting ✧\"}"
         },
         "CustomModelData": 120,
         "CustomRoleplayData": "1b",
         "display": {
-          "Name": "{\"color\":\"#80C71F\",\"text\":\"✧ Nimble Looting ✧\"}"
+          "Name": "{\"color\":\"#3c44aa\",\"text\":\"✧ Nimble Looting ✧\"}"
         },
         "tracked": "0b"
       },
@@ -951,14 +951,14 @@
       "maxCopies": 3,
       "tag": {
         "NameFormat": {
-          "color": "#80c71f",
-          "OriginalName": "{\"color\":\"#80C71F\",\"text\":\"✧ Reckless Charge ✧\"}",
-          "ModifiedName": "{\"color\":\"#80C71F\",\"text\":\"✧ Reckless Charge ✧\"}"
+          "color": "#3c44aa",
+          "OriginalName": "{\"color\":\"#3c44aa\",\"text\":\"✧ Reckless Charge ✧\"}",
+          "ModifiedName": "{\"color\":\"#3c44aa\",\"text\":\"✧ Reckless Charge ✧\"}"
         },
         "CustomModelData": 119,
         "CustomRoleplayData": "1b",
         "display": {
-          "Name": "{\"color\":\"#80C71F\",\"text\":\"✧ Reckless Charge ✧\"}"
+          "Name": "{\"color\":\"#3c44aa\",\"text\":\"✧ Reckless Charge ✧\"}"
         },
         "tracked": "0b"
       },
@@ -1020,14 +1020,14 @@
       "maxCopies": 1,
       "tag": {
         "NameFormat": {
-          "color": "#3c44aa",
-          "OriginalName": "{\"color\":\"#3C44AA\",\"text\":\"≡ Silent Runner ≡\"}",
-          "ModifiedName": "{\"color\":\"#3C44AA\",\"text\":\"≡ Silent Runner ≡\"}"
+          "color": "#80c71f",
+          "OriginalName": "{\"color\":\"#80c71f\",\"text\":\"≡ Silent Runner ≡\"}",
+          "ModifiedName": "{\"color\":\"#80c71f\",\"text\":\"≡ Silent Runner ≡\"}"
         },
         "CustomModelData": 132,
         "CustomRoleplayData": "1b",
         "display": {
-          "Name": "{\"color\":\"#3C44AA\",\"text\":\"≡ Silent Runner ≡\"}"
+          "Name": "{\"color\":\"#80c71f\",\"text\":\"≡ Silent Runner ≡\"}"
         },
         "tracked": "0b"
       },
@@ -1055,14 +1055,14 @@
       "maxCopies": 3,
       "tag": {
         "NameFormat": {
-          "color": "#80c71f",
-          "OriginalName": "{\"color\":\"#80C71F\",\"text\":\"✧ Smash and Grab ✧\"}",
-          "ModifiedName": "{\"color\":\"#80C71F\",\"text\":\"✧ Smash and Grab ✧\"}"
+          "color": "#3c44aa",
+          "OriginalName": "{\"color\":\"#3c44aa\",\"text\":\"✧ Smash and Grab ✧\"}",
+          "ModifiedName": "{\"color\":\"#3c44aa\",\"text\":\"✧ Smash and Grab ✧\"}"
         },
         "CustomModelData": 118,
         "CustomRoleplayData": "1b",
         "display": {
-          "Name": "{\"color\":\"#80C71F\",\"text\":\"✧ Smash and Grab ✧\"}"
+          "Name": "{\"color\":\"#3c44aa\",\"text\":\"✧ Smash and Grab ✧\"}"
         },
         "tracked": "0b"
       },
