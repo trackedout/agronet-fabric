@@ -27,6 +27,7 @@ import org.trackedout.client.models.LeagueSandboxLaunch409Response
 import org.trackedout.client.models.LeagueServer
 import org.trackedout.client.models.LeaguesGet200Response
 import org.trackedout.client.models.SandboxUpdateRequest
+import org.trackedout.client.models.TransitionLeaguePhasesRequest
 
 import com.squareup.moshi.Json
 
@@ -255,6 +256,74 @@ class LeaguesApi(basePath: kotlin.String = defaultBasePath, client: OkHttpClient
         return RequestConfig(
             method = RequestMethod.GET,
             path = "/leagues/phases/current",
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = false,
+            body = localVariableBody
+        )
+    }
+
+    /**
+     * Get the phases of the primary league
+     * The phases of the league the settings name as primaryLeague, which the proxy advertises in the server list
+     * @return LeaguePhases
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     * @throws UnsupportedOperationException If the API returns an informational or redirection response
+     * @throws ClientException If the API returns a client error response
+     * @throws ServerException If the API returns a server error response
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
+    fun leaguePhasesPrimary() : LeaguePhases {
+        val localVarResponse = leaguePhasesPrimaryWithHttpInfo()
+
+        return when (localVarResponse.responseType) {
+            ResponseType.Success -> (localVarResponse as Success<*>).data as LeaguePhases
+            ResponseType.Informational -> throw UnsupportedOperationException("Client does not support Informational responses.")
+            ResponseType.Redirection -> throw UnsupportedOperationException("Client does not support Redirection responses.")
+            ResponseType.ClientError -> {
+                val localVarError = localVarResponse as ClientError<*>
+                throw ClientException("Client error : ${localVarError.statusCode} ${localVarError.message.orEmpty()}", localVarError.statusCode, localVarResponse)
+            }
+            ResponseType.ServerError -> {
+                val localVarError = localVarResponse as ServerError<*>
+                throw ServerException("Server error : ${localVarError.statusCode} ${localVarError.message.orEmpty()} ${localVarError.body}", localVarError.statusCode, localVarResponse)
+            }
+        }
+    }
+
+    /**
+     * Get the phases of the primary league
+     * The phases of the league the settings name as primaryLeague, which the proxy advertises in the server list
+     * @return ApiResponse<LeaguePhases?>
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     */
+    @Suppress("UNCHECKED_CAST")
+    @Throws(IllegalStateException::class, IOException::class)
+    fun leaguePhasesPrimaryWithHttpInfo() : ApiResponse<LeaguePhases?> {
+        val localVariableConfig = leaguePhasesPrimaryRequestConfig()
+
+        return request<Unit, LeaguePhases>(
+            localVariableConfig
+        )
+    }
+
+    /**
+     * To obtain the request config of the operation leaguePhasesPrimary
+     *
+     * @return RequestConfig
+     */
+    fun leaguePhasesPrimaryRequestConfig() : RequestConfig<Unit> {
+        val localVariableBody = null
+        val localVariableQuery: MultiValueMap = mutableMapOf()
+        val localVariableHeaders: MutableMap<String, String> = mutableMapOf()
+        localVariableHeaders["Accept"] = "application/json"
+
+        return RequestConfig(
+            method = RequestMethod.GET,
+            path = "/leagues/phases/primary",
             query = localVariableQuery,
             headers = localVariableHeaders,
             requiresAuthentication = false,
@@ -819,6 +888,78 @@ class LeaguesApi(basePath: kotlin.String = defaultBasePath, client: OkHttpClient
         return RequestConfig(
             method = RequestMethod.POST,
             path = "/leagues/sandbox/update",
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = false,
+            body = localVariableBody
+        )
+    }
+
+    /**
+     * End the league&#39;s phases that are over
+     * Runs the phase transition check for this league now instead of waiting for the worker. Repeating it is safe, a phase ends once. With &#x60;retry&#x60; the transitions that ran out of attempts are put back to running first. Returns every transition record of the league. 
+     * @param slug 
+     * @param transitionLeaguePhasesRequest  (optional)
+     * @return void
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     * @throws UnsupportedOperationException If the API returns an informational or redirection response
+     * @throws ClientException If the API returns a client error response
+     * @throws ServerException If the API returns a server error response
+     */
+    @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
+    fun transitionLeaguePhases(slug: kotlin.String, transitionLeaguePhasesRequest: TransitionLeaguePhasesRequest? = null) : Unit {
+        val localVarResponse = transitionLeaguePhasesWithHttpInfo(slug = slug, transitionLeaguePhasesRequest = transitionLeaguePhasesRequest)
+
+        return when (localVarResponse.responseType) {
+            ResponseType.Success -> Unit
+            ResponseType.Informational -> throw UnsupportedOperationException("Client does not support Informational responses.")
+            ResponseType.Redirection -> throw UnsupportedOperationException("Client does not support Redirection responses.")
+            ResponseType.ClientError -> {
+                val localVarError = localVarResponse as ClientError<*>
+                throw ClientException("Client error : ${localVarError.statusCode} ${localVarError.message.orEmpty()}", localVarError.statusCode, localVarResponse)
+            }
+            ResponseType.ServerError -> {
+                val localVarError = localVarResponse as ServerError<*>
+                throw ServerException("Server error : ${localVarError.statusCode} ${localVarError.message.orEmpty()} ${localVarError.body}", localVarError.statusCode, localVarResponse)
+            }
+        }
+    }
+
+    /**
+     * End the league&#39;s phases that are over
+     * Runs the phase transition check for this league now instead of waiting for the worker. Repeating it is safe, a phase ends once. With &#x60;retry&#x60; the transitions that ran out of attempts are put back to running first. Returns every transition record of the league. 
+     * @param slug 
+     * @param transitionLeaguePhasesRequest  (optional)
+     * @return ApiResponse<Unit?>
+     * @throws IllegalStateException If the request is not correctly configured
+     * @throws IOException Rethrows the OkHttp execute method exception
+     */
+    @Throws(IllegalStateException::class, IOException::class)
+    fun transitionLeaguePhasesWithHttpInfo(slug: kotlin.String, transitionLeaguePhasesRequest: TransitionLeaguePhasesRequest?) : ApiResponse<Unit?> {
+        val localVariableConfig = transitionLeaguePhasesRequestConfig(slug = slug, transitionLeaguePhasesRequest = transitionLeaguePhasesRequest)
+
+        return request<TransitionLeaguePhasesRequest, Unit>(
+            localVariableConfig
+        )
+    }
+
+    /**
+     * To obtain the request config of the operation transitionLeaguePhases
+     *
+     * @param slug 
+     * @param transitionLeaguePhasesRequest  (optional)
+     * @return RequestConfig
+     */
+    fun transitionLeaguePhasesRequestConfig(slug: kotlin.String, transitionLeaguePhasesRequest: TransitionLeaguePhasesRequest?) : RequestConfig<TransitionLeaguePhasesRequest> {
+        val localVariableBody = transitionLeaguePhasesRequest
+        val localVariableQuery: MultiValueMap = mutableMapOf()
+        val localVariableHeaders: MutableMap<String, String> = mutableMapOf()
+        localVariableHeaders["Content-Type"] = "application/json"
+        
+        return RequestConfig(
+            method = RequestMethod.POST,
+            path = "/leagues/{slug}/phases/transition".replace("{"+"slug"+"}", encodeURIComponent(slug.toString())),
             query = localVariableQuery,
             headers = localVariableHeaders,
             requiresAuthentication = false,

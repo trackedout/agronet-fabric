@@ -4,6 +4,7 @@ src/main/kotlin/org/trackedout/client/apis/ConfigApi.kt
 src/main/kotlin/org/trackedout/client/apis/EventsApi.kt
 src/main/kotlin/org/trackedout/client/apis/InstancesApi.kt
 src/main/kotlin/org/trackedout/client/apis/InventoryApi.kt
+src/main/kotlin/org/trackedout/client/apis/LeaderboardApi.kt
 src/main/kotlin/org/trackedout/client/apis/LeaguesApi.kt
 src/main/kotlin/org/trackedout/client/apis/PartiesApi.kt
 src/main/kotlin/org/trackedout/client/apis/ScoreApi.kt
@@ -53,6 +54,10 @@ src/main/kotlin/org/trackedout/client/models/EventsGet200Response.kt
 src/main/kotlin/org/trackedout/client/models/GetInstances200ResponseInner.kt
 src/main/kotlin/org/trackedout/client/models/InventoryCardsGet200Response.kt
 src/main/kotlin/org/trackedout/client/models/Item.kt
+src/main/kotlin/org/trackedout/client/models/LeaderboardGet200Response.kt
+src/main/kotlin/org/trackedout/client/models/LeaderboardGet200ResponsePhasesInner.kt
+src/main/kotlin/org/trackedout/client/models/LeaderboardGet200ResponsePlayersInner.kt
+src/main/kotlin/org/trackedout/client/models/LeaderboardGet200ResponsePlayersInnerPerPhaseValue.kt
 src/main/kotlin/org/trackedout/client/models/League.kt
 src/main/kotlin/org/trackedout/client/models/LeagueAsset.kt
 src/main/kotlin/org/trackedout/client/models/LeagueBuilderAllowlistEntry.kt
@@ -94,6 +99,7 @@ src/main/kotlin/org/trackedout/client/models/StorageItemsGet200Response.kt
 src/main/kotlin/org/trackedout/client/models/Task.kt
 src/main/kotlin/org/trackedout/client/models/TasksGet200Response.kt
 src/main/kotlin/org/trackedout/client/models/TasksIdPatchRequest.kt
+src/main/kotlin/org/trackedout/client/models/TransitionLeaguePhasesRequest.kt
 src/main/kotlin/org/trackedout/client/models/World.kt
 src/main/kotlin/org/trackedout/client/models/WorldForkFrom.kt
 src/main/kotlin/org/trackedout/client/models/WorldMinecraft.kt
