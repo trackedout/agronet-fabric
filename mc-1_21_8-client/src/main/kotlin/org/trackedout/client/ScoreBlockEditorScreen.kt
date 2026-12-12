@@ -19,6 +19,7 @@ import net.minecraft.text.Text
 import net.minecraft.util.Formatting
 import net.minecraft.util.math.BlockPos
 import org.trackedout.scoreblock.net.RequestKnownObjectives
+import org.trackedout.scoreblock.rule.BraceExpansion
 import org.trackedout.scoreblock.rule.ScoreOperation
 import org.trackedout.scoreblock.rule.ScoreRule
 import org.trackedout.scoreblock.rule.ScoreTarget
@@ -31,6 +32,7 @@ private const val ROW_GAP = 4
 private const val REMOVE_BUTTON_SIZE = 14
 private const val OBJECTIVE_ROW_HEIGHT = REMOVE_BUTTON_SIZE + ROW_GAP
 private const val MAX_VISIBLE_OBJECTIVES = 6
+private const val OBJECTIVE_FIELD = "objective"
 private const val ADVANCED_NOTICE =
     "This rule has effects, conditions or limits that this screen does not edit. They are kept when you save. " +
         "Change them with the JSON button."
@@ -39,9 +41,10 @@ private const val ADVANCED_NOTICE =
  * Edits the [ScoreRule] of the score block at [pos]. The screen only builds a rule, the server checks it again before
  * it stores it. Closing it, by saving, cancelling or Escape, goes back to [returnTo] when the list opened the editor.
  *
- * A block has a name, which the list shows, and can change several objectives alike. Add opens the picker, where
- * objectives are chosen from the ones the server knows or typed as a name or a pattern (`hh.{total,run}.points`). A
- * rule whose effects differ in more than the objective is left to the JSON editor.
+ * A block has a name, which the list shows, and can change several objectives alike. With one objective, the usual
+ * case, the objective is a box to edit in place, which also takes a pattern (`hh.{total,run}.points`). Add opens the
+ * picker, where objectives are chosen from the ones the server knows or typed, and with several the objectives are a
+ * list. A rule whose effects differ in more than the objective is left to the JSON editor.
  *
  * Undo (or Ctrl+Z) steps back through the changes made since the editor opened, a change at a time.
  */
@@ -53,11 +56,16 @@ class ScoreBlockEditorScreen(
 ) : BaseOwoScreen<FlowLayout>() {
     private val shared = initial.sharedObjectives()
     private var rule = shared?.rule ?: initial
+
+    // What was typed or picked, a pattern is expanded when the rule is made, see expandedObjectives
     private val objectives = shared?.objectives.orEmpty().toMutableList()
     private val unreadableFields = mutableSetOf<String>()
 
     private val problemLabel: LabelComponent = Components.label(Text.empty()).apply { horizontalSizing(Sizing.fill()) }
     private val targetDetails: FlowLayout = Containers.verticalFlow(Sizing.content(), Sizing.content()).gap(ROW_GAP)
+    private val objectiveArea: FlowLayout = Containers.verticalFlow(Sizing.fill(), Sizing.content()).gap(ROW_GAP)
+    private val objectivesHeader: LabelComponent = Components.label(Text.empty())
+    private val objectivePreview: LabelComponent = Components.label(Text.empty()).apply { horizontalSizing(Sizing.fill()) }
     private val objectiveRows: FlowLayout = Containers.verticalFlow(Sizing.fill(), Sizing.content()).gap(ROW_GAP)
     private val objectiveScroll = Containers.verticalScroll(Sizing.fill(), Sizing.fixed(OBJECTIVE_ROW_HEIGHT), objectiveRows)
     private lateinit var nameBox: TextBoxComponent
@@ -130,31 +138,68 @@ class ScoreBlockEditorScreen(
         val add = Components.button(Text.literal("Add")) { openPicker() }
         val header = Containers.horizontalFlow(Sizing.fill(), Sizing.content()).gap(ROW_GAP).apply {
             verticalAlignment(VerticalAlignment.CENTER)
-            child(Components.label(Text.literal("Objectives")))
+            child(objectivesHeader)
             child(add)
         }
 
         return Containers.verticalFlow(Sizing.fill(), Sizing.content()).gap(ROW_GAP).apply {
             child(header)
-            child(objectiveScroll)
-            fillObjectiveRows()
+            child(objectiveArea)
+            fillObjectiveArea()
         }
     }
 
+    /** Shows the objectives after a change that is not typing, which would take the focus from the box */
     private fun showObjectives() {
-        fillObjectiveRows()
+        fillObjectiveArea()
         showDefaultName()
         showProblem()
     }
 
+    private fun fillObjectiveArea() {
+        objectiveArea.clearChildren()
+        if (objectives.size <= 1) {
+            objectivesHeader.text(Text.literal("Objective"))
+            objectiveArea.child(singleObjectiveBox())
+            showObjectivePreview()
+        } else {
+            objectivesHeader.text(Text.literal("Objectives"))
+            objectiveArea.child(objectiveScroll)
+            fillObjectiveRows()
+        }
+    }
+
+    private fun singleObjectiveBox(): TextBoxComponent {
+        val box = Components.textBox(Sizing.fill(), objectives.firstOrNull().orEmpty())
+        box.setPlaceholder(Text.literal("Name or pattern, like hh.{total,run}.points"))
+        box.onChanged().subscribe { text ->
+            history.record(currentRule(), OBJECTIVE_FIELD)
+            objectives.clear()
+            if (text.isNotBlank()) {
+                objectives.add(text.trim())
+            }
+            showObjectivePreview()
+            showDefaultName()
+            showProblem()
+        }
+        return box
+    }
+
+    /** A pattern in the box says which objectives it makes */
+    private fun showObjectivePreview() {
+        val names = expandedObjectives()
+        if (names.size > 1) {
+            objectivePreview.text(Text.literal("Makes: ${names.joinToString()}").formatted(Formatting.GRAY))
+            if (objectivePreview.parent() == null) objectiveArea.child(objectivePreview)
+        } else {
+            objectivePreview.remove()
+        }
+    }
+
     private fun fillObjectiveRows() {
         objectiveRows.clearChildren()
-        if (objectives.isEmpty()) {
-            objectiveRows.child(Components.label(Text.literal("No objectives yet").formatted(Formatting.GRAY)))
-        }
         objectives.forEach { objectiveRows.child(objectiveRow(it)) }
-        val visibleRows = objectives.size.coerceIn(1, MAX_VISIBLE_OBJECTIVES)
-        objectiveScroll.verticalSizing(Sizing.fixed(visibleRows * OBJECTIVE_ROW_HEIGHT))
+        objectiveScroll.verticalSizing(Sizing.fixed(objectives.size.coerceAtMost(MAX_VISIBLE_OBJECTIVES) * OBJECTIVE_ROW_HEIGHT))
     }
 
     private fun objectiveRow(objective: String): FlowLayout {
@@ -168,7 +213,7 @@ class ScoreBlockEditorScreen(
     }
 
     private fun openPicker() {
-        val picker = ObjectivePickerScreen(this, objectives.toList()) { chosen ->
+        val picker = ObjectivePickerScreen(this, expandedObjectives()) { chosen ->
             history.record(currentRule())
             objectives.clear()
             objectives.addAll(chosen)
@@ -178,8 +223,10 @@ class ScoreBlockEditorScreen(
         ClientPlayNetworking.send(RequestKnownObjectives)
     }
 
-    /** The rule with the objectives of the list, which is what is saved */
-    private fun currentRule(): ScoreRule = if (shared != null) rule.withObjectives(objectives) else rule
+    private fun expandedObjectives(): List<String> = objectives.flatMap { BraceExpansion.expand(it).names }.distinct()
+
+    /** The rule with the objectives of the form, which is what is saved */
+    private fun currentRule(): ScoreRule = if (shared != null) rule.withObjectives(expandedObjectives()) else rule
 
     private fun buttons(): FlowLayout {
         saveButton = Components.button(Text.literal("Save")) { save(); close() }
