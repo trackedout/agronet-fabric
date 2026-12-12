@@ -24,6 +24,7 @@ import org.trackedout.scoreblock.ScoreBlocks
 import org.trackedout.scoreblock.ScoreBlockRuntime
 import org.trackedout.scoreblock.rule.Once
 import org.trackedout.scoreblock.rule.ScoreOperation
+import org.trackedout.scoreblock.rule.BraceExpansion
 import org.trackedout.scoreblock.rule.ScoreRule
 import org.trackedout.scoreblock.rule.ScoreTarget
 import org.trackedout.scoreblock.rule.Trigger
@@ -53,7 +54,7 @@ class ScoreBlockCommand {
             .then(debugNode())
             .then(
                 literal("set")
-                    .then(setting("objective", StringArgumentType.word()) { rule, context -> rule.copy(objective = StringArgumentType.getString(context, "value")) })
+                    .then(setting("objective", StringArgumentType.string()) { rule, context -> withObjectives(rule, StringArgumentType.getString(context, "value")) })
                     .then(setting("amount", IntegerArgumentType.integer()) { rule, context -> rule.copy(amount = IntegerArgumentType.getInteger(context, "value")) })
                     .then(setting("radius", IntegerArgumentType.integer(1, ScoreRule.MAX_RADIUS)) { rule, context -> rule.copy(radius = IntegerArgumentType.getInteger(context, "value")) })
                     .then(setting("cooldown", IntegerArgumentType.integer(0)) { rule, context -> rule.copy(cooldownTicks = IntegerArgumentType.getInteger(context, "value")) })
@@ -248,6 +249,13 @@ class ScoreBlockCommand {
         }
         say(context, "Fired the block", Formatting.GREEN)
         return 1
+    }
+
+    /** [text] can be a brace pattern such as `hh.{total,run}.points`, which a rule with effects that differ keeps as it is */
+    private fun withObjectives(rule: ScoreRule, text: String): ScoreRule {
+        val shared = rule.sharedObjectives() ?: return rule.copy(objective = text)
+        val expansion = BraceExpansion.expand(text)
+        return shared.rule.withObjectives(if (expansion.problem == null) expansion.names else listOf(text))
     }
 
     private fun edit(context: CommandContext<ServerCommandSource>, change: (ScoreRule) -> ScoreRule): Int {

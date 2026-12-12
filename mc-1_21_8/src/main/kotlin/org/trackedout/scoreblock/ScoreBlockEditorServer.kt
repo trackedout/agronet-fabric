@@ -16,7 +16,9 @@ import java.util.concurrent.ConcurrentHashMap
 import org.trackedout.RunContext
 import org.trackedout.isSandboxServer
 import org.trackedout.scoreblock.rule.ScoreRule
+import org.trackedout.scoreblock.net.KnownObjectives
 import org.trackedout.scoreblock.net.ListedScoreBlock
+import org.trackedout.scoreblock.net.RequestKnownObjectives
 import org.trackedout.scoreblock.net.OpenScoreBlockEditor
 import org.trackedout.scoreblock.net.RequestScoreBlockList
 import org.trackedout.scoreblock.net.ScoreBlockList
@@ -58,12 +60,15 @@ object ScoreBlockEditorServer {
         PayloadTypeRegistry.playC2S().register(TestScoreBlock.ID, TestScoreBlock.CODEC)
         PayloadTypeRegistry.playC2S().register(RequestScoreBlockList.ID, RequestScoreBlockList.CODEC)
         PayloadTypeRegistry.playS2C().register(ScoreBlockList.ID, ScoreBlockList.CODEC)
+        PayloadTypeRegistry.playC2S().register(RequestKnownObjectives.ID, RequestKnownObjectives.CODEC)
+        PayloadTypeRegistry.playS2C().register(KnownObjectives.ID, KnownObjectives.CODEC)
 
         ServerPlayNetworking.registerGlobalReceiver(SetScoreBlockDebug.ID) { payload, context -> watch(context.player(), payload) }
         ServerPlayNetworking.registerGlobalReceiver(RequestScoreBlockEditor.ID) { payload, context -> request(context.player(), payload) }
         ServerPlayNetworking.registerGlobalReceiver(SaveScoreRule.ID) { payload, context -> save(context.player(), payload) }
         ServerPlayNetworking.registerGlobalReceiver(TestScoreBlock.ID) { payload, context -> test(context.player(), payload) }
         ServerPlayNetworking.registerGlobalReceiver(RequestScoreBlockList.ID) { _, context -> sendList(context.player()) }
+        ServerPlayNetworking.registerGlobalReceiver(RequestKnownObjectives.ID) { _, context -> sendKnownObjectives(context.player()) }
     }
 
     fun canEdit(source: ServerCommandSource): Boolean =
@@ -108,6 +113,20 @@ object ScoreBlockEditorServer {
         val listed = found.take(LIST_MAX_ENTRIES).map(::listed)
         ServerPlayNetworking.send(player, ScoreBlockList(listed, truncated = found.size > LIST_MAX_ENTRIES))
     }
+
+    private fun sendKnownObjectives(player: ServerPlayerEntity) {
+        if (!canEdit(player.commandSource)) {
+            return
+        }
+        val world = player.world as ServerWorld
+        val inScoreBlocks = ScoreBlockScanner.near(world, player.blockPos, LIST_RADIUS_BLOCKS)
+            .flatMap { entity -> entity.rule?.resolvedEffects().orEmpty().map { it.objective } }
+        val inScoreboard = world.server.scoreboard.objectives.map { it.name }
+        val tracked = ScoreBlockRuntime.tracked?.all().orEmpty()
+        ServerPlayNetworking.send(player, KnownObjectives(sorted(inScoreBlocks), sorted(inScoreboard), sorted(tracked)))
+    }
+
+    private fun sorted(names: Collection<String>): List<String> = names.filter { it.isNotBlank() }.distinct().sorted()
 
     private fun listed(entity: ScoreBlockEntity): ListedScoreBlock {
         val effects = entity.rule?.resolvedEffects().orEmpty()

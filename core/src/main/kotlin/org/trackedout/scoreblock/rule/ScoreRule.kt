@@ -64,6 +64,9 @@ enum class ScoreTarget {
     @SerialName("selector") SELECTOR,
 }
 
+/** A [rule] that makes one change to each of [objectives], see [ScoreRule.sharedObjectives] */
+data class SharedObjectives(val rule: ScoreRule, val objectives: List<String>)
+
 /** What makes a block fire */
 @Serializable
 enum class Trigger {
@@ -160,9 +163,36 @@ data class ScoreRule(
         effect.selector ?: selector, effect.also,
     )
 
-    /** True when the rule does more than the one change that [objective], [operation] and [amount] describe */
+    /**
+     * The rule as the form shows it: one operation, amount and target for a list of objectives. Null when the effects
+     * differ in more than the objective or use `from`, a condition, a selector or `also`, which only JSON can edit.
+     * The rule in the result has the effects folded into its own fields, [withObjectives] is the way back.
+     */
+    fun sharedObjectives(): SharedObjectives? {
+        val first = effects.firstOrNull() ?: return SharedObjectives(this, listOf(objective).filter { it.isNotBlank() })
+        val alike = effects.all { it.copy(objective = first.objective) == first }
+        if (!alike || first.from != null || first.condition != null || first.selector != null || first.also.isNotEmpty()) {
+            return null
+        }
+        val folded = copy(
+            objective = first.objective, operation = first.operation, amount = first.amount,
+            target = first.target ?: target, radius = first.radius ?: radius, holder = first.holder ?: holder,
+            track = first.track ?: track, effects = emptyList(),
+        )
+        return SharedObjectives(folded, effects.map { it.objective }.distinct())
+    }
+
+    /** This rule making its [operation] and [amount] on each of [objectives]. Several objectives become effects. */
+    fun withObjectives(objectives: List<String>): ScoreRule =
+        if (objectives.size <= 1) {
+            copy(objective = objectives.firstOrNull().orEmpty(), effects = emptyList())
+        } else {
+            copy(objective = objectives.first(), effects = objectives.map { ScoreEffect(it, operation, amount) })
+        }
+
+    /** True when the rule does more than the one change, or the same change to several objectives, that the form shows */
     fun hasAdvancedFields(): Boolean =
-        effects.isNotEmpty() || condition != null || once != Once.NEVER || playerCooldownTicks != 0 || hasOutputs() ||
+        sharedObjectives() == null || condition != null || once != Once.NEVER || playerCooldownTicks != 0 || hasOutputs() ||
             trigger != Trigger.RISING || minPulseTicks != 0 || maxFires != 0 || maxFiresPerPlayer != 0 || selector != null
 
     /** Why the rule cannot be used, or null when it can */

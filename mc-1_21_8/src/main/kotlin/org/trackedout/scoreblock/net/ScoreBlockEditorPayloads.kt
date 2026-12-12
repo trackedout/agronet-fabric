@@ -172,6 +172,33 @@ data class ScoreBlockList(val blocks: List<ListedScoreBlock>, val truncated: Boo
     }
 }
 
+/** The editor's objective picker asks which objectives it can offer */
+object RequestKnownObjectives : CustomPayload {
+    val ID: CustomPayload.Id<RequestKnownObjectives> = CustomPayload.Id(Identifier.of(NAMESPACE, "request_known_objectives"))
+    val CODEC: PacketCodec<RegistryByteBuf, RequestKnownObjectives> = PacketCodec.unit(RequestKnownObjectives)
+
+    override fun getId(): CustomPayload.Id<RequestKnownObjectives> = ID
+}
+
+/** The objectives that the picker offers, by where the server knows them from */
+data class KnownObjectives(
+    val inScoreBlocks: List<String>,
+    val inScoreboard: List<String>,
+    val tracked: List<String>,
+) : CustomPayload {
+    override fun getId(): CustomPayload.Id<KnownObjectives> = ID
+
+    companion object {
+        val ID: CustomPayload.Id<KnownObjectives> = CustomPayload.Id(Identifier.of(NAMESPACE, "known_objectives"))
+        val CODEC: PacketCodec<RegistryByteBuf, KnownObjectives> = PacketCodec.tuple(
+            PacketCodecs.STRING.collect(PacketCodecs.toList()), KnownObjectives::inScoreBlocks,
+            PacketCodecs.STRING.collect(PacketCodecs.toList()), KnownObjectives::inScoreboard,
+            PacketCodecs.STRING.collect(PacketCodecs.toList()), KnownObjectives::tracked,
+            ::KnownObjectives,
+        )
+    }
+}
+
 /** The editor saved a rule for the score block at [pos] */
 data class SaveScoreRule(val pos: BlockPos, val ruleJson: String) : CustomPayload {
     override fun getId(): CustomPayload.Id<SaveScoreRule> = ID

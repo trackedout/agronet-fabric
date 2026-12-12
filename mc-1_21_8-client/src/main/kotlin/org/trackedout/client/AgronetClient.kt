@@ -15,6 +15,8 @@ import net.minecraft.util.hit.HitResult
 import org.lwjgl.glfw.GLFW
 import org.trackedout.scoreblock.rule.ScoreRule
 import org.trackedout.scoreblock.net.OpenScoreBlockEditor
+import org.trackedout.scoreblock.net.KnownObjectives
+import org.trackedout.scoreblock.net.RequestKnownObjectives
 import org.trackedout.scoreblock.net.RequestScoreBlockEditor
 import org.trackedout.scoreblock.net.RequestScoreBlockList
 import org.trackedout.scoreblock.net.ScoreBlockList
@@ -50,6 +52,8 @@ object AgronetClient : ClientModInitializer {
         PayloadTypeRegistry.playC2S().register(TestScoreBlock.ID, TestScoreBlock.CODEC)
         PayloadTypeRegistry.playC2S().register(RequestScoreBlockList.ID, RequestScoreBlockList.CODEC)
         PayloadTypeRegistry.playS2C().register(ScoreBlockList.ID, ScoreBlockList.CODEC)
+        PayloadTypeRegistry.playC2S().register(RequestKnownObjectives.ID, RequestKnownObjectives.CODEC)
+        PayloadTypeRegistry.playS2C().register(KnownObjectives.ID, KnownObjectives.CODEC)
 
         ClientPlayNetworking.registerGlobalReceiver(OpenScoreBlockEditor.ID) { payload, context ->
             val rule = ScoreRule.fromJson(payload.ruleJson) ?: ScoreRule(objective = "")
@@ -62,6 +66,10 @@ object AgronetClient : ClientModInitializer {
             val client = context.client()
             val list = client.currentScreen as? ScoreBlockListScreen
             if (list == null) client.setScreen(ScoreBlockListScreen(payload)) else list.update(payload)
+        }
+
+        ClientPlayNetworking.registerGlobalReceiver(KnownObjectives.ID) { payload, context ->
+            (context.client().currentScreen as? ObjectivePickerScreen)?.update(payload)
         }
 
         ClientPlayNetworking.registerGlobalReceiver(ScoreBlockActivity.ID) { payload, context ->
