@@ -32,9 +32,13 @@ private const val ADVANCED_NOTICE =
 
 /**
  * Edits the [ScoreRule] of the score block at [pos]. The screen only builds a rule, the server checks it again before
- * it stores it.
+ * it stores it. Closing it, by saving, cancelling or Escape, goes back to [returnTo] when the list opened the editor.
  */
-class ScoreBlockEditorScreen(private val pos: BlockPos, initial: ScoreRule) : BaseOwoScreen<FlowLayout>() {
+class ScoreBlockEditorScreen(
+    private val pos: BlockPos,
+    initial: ScoreRule,
+    private val returnTo: ScoreBlockListScreen? = null,
+) : BaseOwoScreen<FlowLayout>() {
     private var rule = initial
     private val unreadableFields = mutableSetOf<String>()
 
@@ -43,6 +47,10 @@ class ScoreBlockEditorScreen(private val pos: BlockPos, initial: ScoreRule) : Ba
     private lateinit var saveButton: ButtonComponent
 
     override fun createAdapter(): OwoUIAdapter<FlowLayout> = OwoUIAdapter.create(this, Containers::verticalFlow)
+
+    override fun close() {
+        returnTo?.reopen() ?: super.close()
+    }
 
     override fun build(root: FlowLayout) {
         root.surface(Surface.VANILLA_TRANSLUCENT)
@@ -73,17 +81,17 @@ class ScoreBlockEditorScreen(private val pos: BlockPos, initial: ScoreRule) : Ba
 
     private fun addSingleEffectRows(panel: FlowLayout) {
         panel.child(textRow("Objective", rule.objective) { rule = rule.copy(objective = it) })
-        panel.child(cycleRow("Operation", ScoreOperation.entries.filter { !it.needsSource }, { rule.operation }, ScoreOperation::label) { rule = rule.copy(operation = it) })
+        panel.child(dropdownRow("Operation", ScoreOperation.entries.filter { !it.needsSource }, rule.operation, ScoreOperation::label) { rule = rule.copy(operation = it) })
         panel.child(numberRow("Amount", rule.amount, "amount") { rule = rule.copy(amount = it) })
-        panel.child(cycleRow("Credits", ScoreTarget.entries.filter { it != ScoreTarget.SELECTOR }, { rule.target }, ScoreTarget::label) { rule = rule.copy(target = it); showTargetDetails() })
+        panel.child(dropdownRow("Credits", ScoreTarget.entries.filter { it != ScoreTarget.SELECTOR }, rule.target, ScoreTarget::label) { rule = rule.copy(target = it); showTargetDetails() })
         panel.child(targetDetails)
     }
 
     private fun buttons(): FlowLayout {
-        saveButton = Components.button(Text.literal("Save")) { save() }
+        saveButton = Components.button(Text.literal("Save")) { save(); close() }
         val saveAndTest = Components.button(Text.literal("Save and fire")) { save(); ClientPlayNetworking.send(TestScoreBlock(pos)) }
-        val asJson = Components.button(Text.literal("JSON")) { client?.setScreen(ScoreBlockJsonEditorScreen(pos, rule)) }
-        val close = Components.button(Text.literal("Close")) { close() }
+        val asJson = Components.button(Text.literal("JSON")) { client?.setScreen(ScoreBlockJsonEditorScreen(pos, rule, returnTo)) }
+        val close = Components.button(Text.literal("Cancel")) { close() }
         return Containers.horizontalFlow(Sizing.content(), Sizing.content()).gap(ROW_GAP).apply {
             child(saveButton)
             child(saveAndTest)
@@ -137,16 +145,10 @@ class ScoreBlockEditorScreen(private val pos: BlockPos, initial: ScoreRule) : Ba
         return row(name, box)
     }
 
-    private fun <T> cycleRow(name: String, options: List<T>, current: () -> T, label: (T) -> String, onChange: (T) -> Unit): FlowLayout {
-        val button = Components.button(Text.literal(label(current()))) { }
-        button.onPress {
-            val next = options[(options.indexOf(current()) + 1) % options.size]
-            onChange(next)
-            button.message = Text.literal(label(next))
-            showProblem()
-        }
-        button.horizontalSizing(Sizing.fixed(FIELD_WIDTH))
-        return row(name, button)
+    private fun <T> dropdownRow(name: String, options: List<T>, current: T, label: (T) -> String, onChange: (T) -> Unit): FlowLayout {
+        val dropdown = optionDropdown(options, current, label) { onChange(it); showProblem() }
+        dropdown.horizontalSizing(Sizing.fixed(FIELD_WIDTH))
+        return row(name, dropdown)
     }
 
     private fun checkboxRow(name: String, checked: Boolean, onChange: (Boolean) -> Unit): FlowLayout {

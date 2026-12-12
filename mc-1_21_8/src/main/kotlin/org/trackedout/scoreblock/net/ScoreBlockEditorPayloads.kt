@@ -125,6 +125,53 @@ data class SetScoreBlockOverview(val enabled: Boolean) : CustomPayload {
     }
 }
 
+/** The player asks for the list of every score block in the loaded chunks of their world */
+object RequestScoreBlockList : CustomPayload {
+    val ID: CustomPayload.Id<RequestScoreBlockList> = CustomPayload.Id(Identifier.of(NAMESPACE, "request_score_block_list"))
+    val CODEC: PacketCodec<RegistryByteBuf, RequestScoreBlockList> = PacketCodec.unit(RequestScoreBlockList)
+
+    override fun getId(): CustomPayload.Id<RequestScoreBlockList> = ID
+}
+
+/**
+ * One score block of the list. [objectives] and [operations] (the JSON names) are those of its effects, [description]
+ * says what it does.
+ */
+data class ListedScoreBlock(
+    val pos: BlockPos,
+    val powered: Boolean,
+    val status: OverviewStatus,
+    val objectives: List<String>,
+    val operations: List<String>,
+    val description: String,
+) {
+    companion object {
+        val CODEC: PacketCodec<RegistryByteBuf, ListedScoreBlock> = PacketCodec.tuple(
+            BlockPos.PACKET_CODEC, ListedScoreBlock::pos,
+            PacketCodecs.BOOLEAN, ListedScoreBlock::powered,
+            PacketCodecs.STRING.xmap({ OverviewStatus.valueOf(it) }, { it.name }), ListedScoreBlock::status,
+            PacketCodecs.STRING.collect(PacketCodecs.toList()), ListedScoreBlock::objectives,
+            PacketCodecs.STRING.collect(PacketCodecs.toList()), ListedScoreBlock::operations,
+            PacketCodecs.STRING, ListedScoreBlock::description,
+            ::ListedScoreBlock,
+        )
+    }
+}
+
+/** The score blocks of the player's world, nearest first. [truncated] is true when there were more than the list holds. */
+data class ScoreBlockList(val blocks: List<ListedScoreBlock>, val truncated: Boolean) : CustomPayload {
+    override fun getId(): CustomPayload.Id<ScoreBlockList> = ID
+
+    companion object {
+        val ID: CustomPayload.Id<ScoreBlockList> = CustomPayload.Id(Identifier.of(NAMESPACE, "score_block_list"))
+        val CODEC: PacketCodec<RegistryByteBuf, ScoreBlockList> = PacketCodec.tuple(
+            ListedScoreBlock.CODEC.collect(PacketCodecs.toList()), ScoreBlockList::blocks,
+            PacketCodecs.BOOLEAN, ScoreBlockList::truncated,
+            ::ScoreBlockList,
+        )
+    }
+}
+
 /** The editor saved a rule for the score block at [pos] */
 data class SaveScoreRule(val pos: BlockPos, val ruleJson: String) : CustomPayload {
     override fun getId(): CustomPayload.Id<SaveScoreRule> = ID

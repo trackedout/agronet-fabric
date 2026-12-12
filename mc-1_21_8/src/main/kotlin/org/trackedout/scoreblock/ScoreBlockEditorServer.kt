@@ -16,7 +16,10 @@ import java.util.concurrent.ConcurrentHashMap
 import org.trackedout.RunContext
 import org.trackedout.isSandboxServer
 import org.trackedout.scoreblock.rule.ScoreRule
+import org.trackedout.scoreblock.net.ListedScoreBlock
 import org.trackedout.scoreblock.net.OpenScoreBlockEditor
+import org.trackedout.scoreblock.net.RequestScoreBlockList
+import org.trackedout.scoreblock.net.ScoreBlockList
 import org.trackedout.scoreblock.net.OverviewEntry
 import org.trackedout.scoreblock.net.ScoreBlockOverview
 import org.trackedout.scoreblock.net.SetScoreBlockOverview
@@ -34,7 +37,8 @@ const val EDIT_PERMISSION = "agronet.scoreblock.edit"
 private const val OVERVIEW_INTERVAL_TICKS = 10
 private const val OVERVIEW_RADIUS_BLOCKS = 48
 private const val OVERVIEW_MAX_ENTRIES = 200
-private const val MAX_EDIT_DISTANCE_BLOCKS = 8.0
+private const val LIST_RADIUS_BLOCKS = 1024
+private const val LIST_MAX_ENTRIES = 2000
 
 /**
  * The server side of the score block editor, which the Agronet client mod shows. The client only says what it wants,
@@ -52,11 +56,14 @@ object ScoreBlockEditorServer {
         PayloadTypeRegistry.playC2S().register(RequestScoreBlockEditor.ID, RequestScoreBlockEditor.CODEC)
         PayloadTypeRegistry.playC2S().register(SaveScoreRule.ID, SaveScoreRule.CODEC)
         PayloadTypeRegistry.playC2S().register(TestScoreBlock.ID, TestScoreBlock.CODEC)
+        PayloadTypeRegistry.playC2S().register(RequestScoreBlockList.ID, RequestScoreBlockList.CODEC)
+        PayloadTypeRegistry.playS2C().register(ScoreBlockList.ID, ScoreBlockList.CODEC)
 
         ServerPlayNetworking.registerGlobalReceiver(SetScoreBlockDebug.ID) { payload, context -> watch(context.player(), payload) }
         ServerPlayNetworking.registerGlobalReceiver(RequestScoreBlockEditor.ID) { payload, context -> request(context.player(), payload) }
         ServerPlayNetworking.registerGlobalReceiver(SaveScoreRule.ID) { payload, context -> save(context.player(), payload) }
         ServerPlayNetworking.registerGlobalReceiver(TestScoreBlock.ID) { payload, context -> test(context.player(), payload) }
+        ServerPlayNetworking.registerGlobalReceiver(RequestScoreBlockList.ID) { _, context -> sendList(context.player()) }
     }
 
     fun canEdit(source: ServerCommandSource): Boolean =
@@ -90,6 +97,28 @@ object ScoreBlockEditorServer {
                 .map { OverviewEntry(it.pos.toImmutable(), it.isPowered(), it.status()) }
             ServerPlayNetworking.send(player, ScoreBlockOverview(entries))
         }
+    }
+
+    private fun sendList(player: ServerPlayerEntity) {
+        if (!canEdit(player.commandSource)) {
+            tell(player, "You may not edit score blocks", Formatting.RED)
+            return
+        }
+        val found = ScoreBlockScanner.near(player.world as ServerWorld, player.blockPos, LIST_RADIUS_BLOCKS)
+        val listed = found.take(LIST_MAX_ENTRIES).map(::listed)
+        ServerPlayNetworking.send(player, ScoreBlockList(listed, truncated = found.size > LIST_MAX_ENTRIES))
+    }
+
+    private fun listed(entity: ScoreBlockEntity): ListedScoreBlock {
+        val effects = entity.rule?.resolvedEffects().orEmpty()
+        return ListedScoreBlock(
+            entity.pos.toImmutable(),
+            entity.isPowered(),
+            entity.status(),
+            effects.map { it.objective }.distinct(),
+            effects.map { it.operation.jsonName }.distinct(),
+            if (entity.rule == null) "No rule" else effects.joinToString("; ") { it.summary() },
+        )
     }
 
     private fun watch(player: ServerPlayerEntity, payload: SetScoreBlockDebug) {
@@ -126,8 +155,8 @@ object ScoreBlockEditorServer {
         if (!canEdit(player.commandSource)) {
             return null
         }
-        if (player.squaredDistanceTo(pos.toCenterPos()) > MAX_EDIT_DISTANCE_BLOCKS * MAX_EDIT_DISTANCE_BLOCKS) {
-            tell(player, "You are too far from that score block", Formatting.RED)
+        if (!player.world.isChunkLoaded(pos)) {
+            tell(player, "That score block is not in a loaded chunk", Formatting.RED)
             return null
         }
         val entity = player.world.getBlockEntity(pos) as? ScoreBlockEntity

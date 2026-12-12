@@ -16,6 +16,8 @@ import org.lwjgl.glfw.GLFW
 import org.trackedout.scoreblock.rule.ScoreRule
 import org.trackedout.scoreblock.net.OpenScoreBlockEditor
 import org.trackedout.scoreblock.net.RequestScoreBlockEditor
+import org.trackedout.scoreblock.net.RequestScoreBlockList
+import org.trackedout.scoreblock.net.ScoreBlockList
 import org.trackedout.scoreblock.net.SaveScoreRule
 import org.trackedout.scoreblock.net.ScoreBlockOverview
 import org.trackedout.scoreblock.net.SetScoreBlockOverview
@@ -31,6 +33,10 @@ object AgronetClient : ClientModInitializer {
         KeyBinding("key.agronet-client.edit_score_block", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_K, KEY_CATEGORY),
     )
 
+    private val listKey = KeyBindingHelper.registerKeyBinding(
+        KeyBinding("key.agronet-client.list_score_blocks", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_O, KEY_CATEGORY),
+    )
+
     override fun onInitializeClient() {
         ScoreBlockDebugMode.registerKey()
         ScoreBlockOverviewMode.registerKey()
@@ -42,10 +48,20 @@ object AgronetClient : ClientModInitializer {
         PayloadTypeRegistry.playC2S().register(RequestScoreBlockEditor.ID, RequestScoreBlockEditor.CODEC)
         PayloadTypeRegistry.playC2S().register(SaveScoreRule.ID, SaveScoreRule.CODEC)
         PayloadTypeRegistry.playC2S().register(TestScoreBlock.ID, TestScoreBlock.CODEC)
+        PayloadTypeRegistry.playC2S().register(RequestScoreBlockList.ID, RequestScoreBlockList.CODEC)
+        PayloadTypeRegistry.playS2C().register(ScoreBlockList.ID, ScoreBlockList.CODEC)
 
         ClientPlayNetworking.registerGlobalReceiver(OpenScoreBlockEditor.ID) { payload, context ->
             val rule = ScoreRule.fromJson(payload.ruleJson) ?: ScoreRule(objective = "")
-            context.client().setScreen(ScoreBlockEditorScreen(payload.pos, rule))
+            val client = context.client()
+            val list = client.currentScreen as? ScoreBlockListScreen
+            client.setScreen(ScoreBlockEditorScreen(payload.pos, rule, list))
+        }
+
+        ClientPlayNetworking.registerGlobalReceiver(ScoreBlockList.ID) { payload, context ->
+            val client = context.client()
+            val list = client.currentScreen as? ScoreBlockListScreen
+            if (list == null) client.setScreen(ScoreBlockListScreen(payload)) else list.update(payload)
         }
 
         ClientPlayNetworking.registerGlobalReceiver(ScoreBlockActivity.ID) { payload, context ->
@@ -68,6 +84,9 @@ object AgronetClient : ClientModInitializer {
             }
             while (ScoreBlockDebugMode.toggleKey.wasPressed()) {
                 ScoreBlockDebugMode.toggle(client)
+            }
+            while (listKey.wasPressed()) {
+                ClientPlayNetworking.send(RequestScoreBlockList)
             }
             while (editKey.wasPressed()) {
                 requestEditorForLookedAtBlock(client)

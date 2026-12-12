@@ -26,15 +26,24 @@ private const val GAP = 4
 
 /**
  * Edits the whole [ScoreRule] of the score block at [pos] as JSON, including the effects, conditions and limits that
- * the form does not show. The server checks the rule again before it stores it.
+ * the form does not show. The server checks the rule again before it stores it. Closing it goes back to [returnTo]
+ * when the list opened the editor.
  */
-class ScoreBlockJsonEditorScreen(private val pos: BlockPos, initial: ScoreRule) : BaseOwoScreen<FlowLayout>() {
+class ScoreBlockJsonEditorScreen(
+    private val pos: BlockPos,
+    initial: ScoreRule,
+    private val returnTo: ScoreBlockListScreen? = null,
+) : BaseOwoScreen<FlowLayout>() {
     private var json = initial.toPrettyJson()
     private val statusLabel: LabelComponent = Components.label(Text.empty()).apply { horizontalSizing(Sizing.fill()) }
     private lateinit var saveButton: ButtonComponent
     private lateinit var formButton: ButtonComponent
 
     override fun createAdapter(): OwoUIAdapter<FlowLayout> = OwoUIAdapter.create(this, Containers::verticalFlow)
+
+    override fun close() {
+        returnTo?.reopen() ?: super.close()
+    }
 
     override fun build(root: FlowLayout) {
         root.surface(Surface.VANILLA_TRANSLUCENT)
@@ -58,10 +67,10 @@ class ScoreBlockJsonEditorScreen(private val pos: BlockPos, initial: ScoreRule) 
     }
 
     private fun buttons(): FlowLayout {
-        saveButton = Components.button(Text.literal("Save")) { save() }
+        saveButton = Components.button(Text.literal("Save")) { if (save()) close() }
         val saveAndTest = Components.button(Text.literal("Save and fire")) { if (save()) ClientPlayNetworking.send(TestScoreBlock(pos)) }
         formButton = Components.button(Text.literal("Form")) { openForm() }
-        val close = Components.button(Text.literal("Close")) { close() }
+        val close = Components.button(Text.literal("Cancel")) { close() }
         return Containers.horizontalFlow(Sizing.content(), Sizing.content()).gap(GAP).apply {
             child(saveButton)
             child(saveAndTest)
@@ -95,6 +104,6 @@ class ScoreBlockJsonEditorScreen(private val pos: BlockPos, initial: ScoreRule) 
     }
 
     private fun openForm() {
-        parsed()?.let { client?.setScreen(ScoreBlockEditorScreen(pos, it)) }
+        parsed()?.let { client?.setScreen(ScoreBlockEditorScreen(pos, it, returnTo)) }
     }
 }

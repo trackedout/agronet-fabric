@@ -1,6 +1,7 @@
 {
   "key.categories.agronet-client": "Agronet",
   "key.agronet-client.edit_score_block": "Edit the score block you are looking at",
+  "key.agronet-client.list_score_blocks": "List all score blocks",
   "key.agronet-client.toggle_score_block_debug": "Toggle score block debug",
   "key.agronet-client.toggle_score_block_overview": "Toggle the score block overview"
 }
