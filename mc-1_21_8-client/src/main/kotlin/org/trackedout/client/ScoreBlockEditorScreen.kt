@@ -14,6 +14,7 @@ import io.wispforest.owo.ui.core.Sizing
 import io.wispforest.owo.ui.core.Surface
 import io.wispforest.owo.ui.core.VerticalAlignment
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking
+import org.lwjgl.glfw.GLFW
 import net.minecraft.text.Text
 import net.minecraft.util.Formatting
 import net.minecraft.util.math.BlockPos
@@ -29,8 +30,9 @@ import org.trackedout.scoreblock.net.TestScoreBlock
 private const val PANEL_WIDTH = 400
 private const val FIELD_WIDTH = 180
 private const val ROW_GAP = 4
-private const val OBJECTIVE_LIST_HEIGHT = 84
 private const val REMOVE_BUTTON_SIZE = 14
+private const val OBJECTIVE_ROW_HEIGHT = REMOVE_BUTTON_SIZE + ROW_GAP
+private const val MAX_VISIBLE_OBJECTIVES = 6
 private const val INPUT_WIDTH = 230
 private const val ADVANCED_NOTICE =
     "This rule has effects, conditions or limits that this screen does not edit. They are kept when you save. " +
@@ -43,11 +45,14 @@ private const val ADVANCED_NOTICE =
  * A block can change several objectives alike. They are added by name or by pattern (`hh.{total,run}.points`) or
  * picked from the objectives that the server knows. A rule whose effects differ in more than the objective is left to
  * the JSON editor.
+ *
+ * Undo (or Ctrl+Z) steps back through the changes made since the editor opened, a change at a time.
  */
 class ScoreBlockEditorScreen(
     private val pos: BlockPos,
     initial: ScoreRule,
     private val returnTo: ScoreBlockListScreen? = null,
+    private val history: EditHistory = EditHistory(),
 ) : BaseOwoScreen<FlowLayout>() {
     private val shared = initial.sharedObjectives()
     private var rule = shared?.rule ?: initial
@@ -57,13 +62,23 @@ class ScoreBlockEditorScreen(
 
     private val problemLabel: LabelComponent = Components.label(Text.empty()).apply { horizontalSizing(Sizing.fill()) }
     private val targetDetails: FlowLayout = Containers.verticalFlow(Sizing.content(), Sizing.content()).gap(ROW_GAP)
-    private val objectiveRows: FlowLayout = Containers.verticalFlow(Sizing.fill(), Sizing.content())
+    private val objectiveRows: FlowLayout = Containers.verticalFlow(Sizing.fill(), Sizing.content()).gap(ROW_GAP)
+    private val objectiveScroll = Containers.verticalScroll(Sizing.fill(), Sizing.fixed(OBJECTIVE_ROW_HEIGHT), objectiveRows)
     private val pendingPreview: LabelComponent = Components.label(Text.empty()).apply { horizontalSizing(Sizing.fill()) }
     private lateinit var objectiveInput: TextBoxComponent
     private lateinit var addButton: ButtonComponent
     private lateinit var saveButton: ButtonComponent
+    private lateinit var undoButton: ButtonComponent
 
     override fun createAdapter(): OwoUIAdapter<FlowLayout> = OwoUIAdapter.create(this, Containers::verticalFlow)
+
+    override fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
+        if (hasControlDown() && keyCode == GLFW.GLFW_KEY_Z) {
+            undo()
+            return true
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers)
+    }
 
     override fun close() {
         returnTo?.reopen() ?: super.close()
@@ -118,7 +133,7 @@ class ScoreBlockEditorScreen(
 
         return Containers.verticalFlow(Sizing.fill(), Sizing.content()).gap(ROW_GAP).apply {
             child(Components.label(Text.literal("Objectives")))
-            child(Containers.verticalScroll(Sizing.fill(), Sizing.fixed(OBJECTIVE_LIST_HEIGHT), objectiveRows))
+            child(objectiveScroll)
             child(input)
             child(pendingPreview)
             fillObjectiveRows()
@@ -136,10 +151,12 @@ class ScoreBlockEditorScreen(
             objectiveRows.child(Components.label(Text.literal("No objectives yet").formatted(Formatting.GRAY)))
         }
         objectives.forEach { objectiveRows.child(objectiveRow(it)) }
+        val visibleRows = objectives.size.coerceIn(1, MAX_VISIBLE_OBJECTIVES)
+        objectiveScroll.verticalSizing(Sizing.fixed(visibleRows * OBJECTIVE_ROW_HEIGHT))
     }
 
     private fun objectiveRow(objective: String): FlowLayout {
-        val remove = Components.button(Text.literal("x")) { objectives.remove(objective); showObjectives() }
+        val remove = Components.button(Text.literal("x")) { history.record(currentRule()); objectives.remove(objective); showObjectives() }
         remove.sizing(Sizing.fixed(REMOVE_BUTTON_SIZE), Sizing.fixed(REMOVE_BUTTON_SIZE))
         return Containers.horizontalFlow(Sizing.fill(), Sizing.content()).gap(ROW_GAP).apply {
             verticalAlignment(VerticalAlignment.CENTER)
@@ -149,6 +166,7 @@ class ScoreBlockEditorScreen(
     }
 
     private fun addPendingObjectives() {
+        history.record(currentRule())
         pendingNames().filter { it !in objectives }.forEach { objectives.add(it) }
         objectiveInput.setText("")
         pendingObjectives = ""
@@ -157,6 +175,7 @@ class ScoreBlockEditorScreen(
 
     private fun openPicker() {
         val picker = ObjectivePickerScreen(this, objectives.toList()) { chosen ->
+            history.record(currentRule())
             objectives.clear()
             objectives.addAll(chosen)
             showObjectives()
@@ -184,14 +203,22 @@ class ScoreBlockEditorScreen(
     private fun buttons(): FlowLayout {
         saveButton = Components.button(Text.literal("Save")) { save(); close() }
         val saveAndTest = Components.button(Text.literal("Save and fire")) { save(); ClientPlayNetworking.send(TestScoreBlock(pos)) }
+        undoButton = Components.button(Text.literal("Undo")) { undo() }
         val asJson = Components.button(Text.literal("JSON")) { client?.setScreen(ScoreBlockJsonEditorScreen(pos, currentRule(), returnTo)) }
         val close = Components.button(Text.literal("Cancel")) { close() }
         return Containers.horizontalFlow(Sizing.content(), Sizing.content()).gap(ROW_GAP).apply {
             child(saveButton)
             child(saveAndTest)
+            child(undoButton)
             child(asJson)
             child(close)
         }
+    }
+
+    /** Opens the editor again with the rule from before the last change, which puts every field back */
+    private fun undo() {
+        val previous = history.undo() ?: return
+        client?.setScreen(ScoreBlockEditorScreen(pos, previous, returnTo, history))
     }
 
     private fun save() {
@@ -221,8 +248,9 @@ class ScoreBlockEditorScreen(
 
     private fun showProblem() {
         val problem = currentProblem()
-        problemLabel.text(Text.literal(problem ?: currentRule().summary()).formatted(if (problem == null) Formatting.GREEN else Formatting.RED))
+        problemLabel.text(Text.literal(problem.orEmpty()).formatted(Formatting.RED))
         saveButton.active(problem == null)
+        undoButton.active(history.canUndo())
         if (shared != null) {
             showPendingPreview()
         }
@@ -236,7 +264,7 @@ class ScoreBlockEditorScreen(
 
     private fun textRow(name: String, value: String, onChange: (String) -> Unit): FlowLayout {
         val box: TextBoxComponent = Components.textBox(Sizing.fixed(FIELD_WIDTH), value)
-        box.onChanged().subscribe { text -> onChange(text); showProblem() }
+        box.onChanged().subscribe { text -> history.record(currentRule(), name); onChange(text); showProblem() }
         return row(name, box)
     }
 
@@ -248,6 +276,7 @@ class ScoreBlockEditorScreen(
                 unreadableFields.add(key)
             } else {
                 unreadableFields.remove(key)
+                history.record(currentRule(), key)
                 onChange(number)
             }
             showProblem()
@@ -256,14 +285,14 @@ class ScoreBlockEditorScreen(
     }
 
     private fun <T> dropdownRow(name: String, options: List<T>, current: T, label: (T) -> String, onChange: (T) -> Unit): FlowLayout {
-        val dropdown = optionDropdown(options, current, label) { onChange(it); showProblem() }
+        val dropdown = optionDropdown(options, current, label) { history.record(currentRule()); onChange(it); showProblem() }
         dropdown.horizontalSizing(Sizing.fixed(FIELD_WIDTH))
         return row(name, dropdown)
     }
 
     private fun checkboxRow(name: String, checked: Boolean, onChange: (Boolean) -> Unit): FlowLayout {
         val box = Components.checkbox(Text.literal(name)).checked(checked)
-        box.onChanged { value -> onChange(value); showProblem() }
+        box.onChanged { value -> history.record(currentRule()); onChange(value); showProblem() }
         return Containers.horizontalFlow(Sizing.content(), Sizing.content()).apply { child(box) }
     }
 

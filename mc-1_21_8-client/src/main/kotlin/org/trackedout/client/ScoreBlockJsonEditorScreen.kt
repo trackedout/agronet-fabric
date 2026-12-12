@@ -88,8 +88,7 @@ class ScoreBlockJsonEditorScreen(
 
     private fun showStatus() {
         val problem = problem()
-        val shown = problem ?: parsed()?.summary().orEmpty()
-        statusLabel.text(Text.literal(shown).formatted(if (problem == null) Formatting.GREEN else Formatting.RED))
+        statusLabel.text(Text.literal(problem.orEmpty()).formatted(Formatting.RED))
         saveButton.active(problem == null)
         formButton.active(parsed() != null)
     }

@@ -161,7 +161,7 @@ object ScoreBlockEditorServer {
             return
         }
         entity.configure(rule)
-        tell(player, "Saved. ${rule.summary()}", Formatting.GREEN)
+        tell(player, "Saved", Formatting.GREEN)
     }
 
     private fun test(player: ServerPlayerEntity, payload: TestScoreBlock) {
