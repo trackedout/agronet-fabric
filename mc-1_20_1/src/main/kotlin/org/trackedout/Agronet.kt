@@ -209,7 +209,7 @@ object Agronet : ModInitializer {
             dispatcher.register(rewriteBlocksCommand.node())
         }
 
-        val cardAuditCommand = CardAuditCommand(serverName, RewriteSafety.isApplyAllowed(serverName) || environment.isDevCluster)
+        val cardAuditCommand = CardAuditCommand(serverName, RewriteSafety.isCardFixAllowed(serverName) || environment.isDevCluster)
         CommandRegistrationCallback.EVENT.register { dispatcher, _, _ ->
             dispatcher.register(cardAuditCommand.node())
         }

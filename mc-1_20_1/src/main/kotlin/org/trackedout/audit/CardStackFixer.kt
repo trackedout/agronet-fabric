@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonObject
 import net.minecraft.inventory.Inventory
 import org.trackedout.cards.CardCatalog
 import org.trackedout.data.JsonToNbtConverter
+import org.trackedout.rewrite.BoxBounds
 
 /** A stack whose tag was replaced: the card, its slot, what differed and the tag it had, so it can be put back by hand. */
 @Serializable
@@ -12,9 +13,11 @@ data class FixedStack(val card: String, val slot: Int, val differences: List<Fie
 
 /**
  * Gives every card stack of a container that differs from the catalog the catalog's tag, as a card given to a player
- * has it. Only the tag changes, so the item and the count stay.
+ * has it. Only the tag changes, so the item and the count stay. Stacks in [skippedAreas] are left alone.
  */
-class CardStackFixer(private val cards: CardCatalog) {
+class CardStackFixer(private val cards: CardCatalog, skippedAreas: List<BoxBounds> = emptyList()) {
+    private val audit = CardItemAudit(cards, skippedAreas)
+
     fun fix(container: FoundContainer): FixedContainer {
         val fixed = fix(container.inventory, container.stacks)
         val pos = container.pos
@@ -23,7 +26,7 @@ class CardStackFixer(private val cards: CardCatalog) {
 
     private fun fix(inventory: Inventory, stacks: List<ScannedStack>): List<FixedStack> {
         val stacksBySlot = stacks.associateBy { it.slot }
-        val fixed = CardItemAudit(cards).audit(stacks).mismatches.map { mismatch ->
+        val fixed = audit.audit(stacks).mismatches.map { mismatch ->
             val slot = mismatch.location.slot
             inventory.getStack(slot).nbt = JsonToNbtConverter.fromJson(cards.require(mismatch.card).tag.toString())
             FixedStack(mismatch.card, slot, mismatch.differences, stacksBySlot[slot]?.tag)

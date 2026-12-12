@@ -121,6 +121,12 @@ class RewriteEngineTest {
     }
 
     @Test
+    fun `card fixes are allowed on builders, sandboxes and dungeons`() {
+        listOf("builders", "builders2", "s400", "d800", "d701").forEach { assertTrue(RewriteSafety.isCardFixAllowed(it), it) }
+        listOf("lobby", "velocity", "unknown", "builders-x", "s40", "d80").forEach { assertFalse(RewriteSafety.isCardFixAllowed(it), it) }
+    }
+
+    @Test
     fun `options parse the box and flags`() {
         val options = RewriteOptions.parse("box=1,2,3,-4,-5,-6 minecarts inventory=a/b.json rules=r.json")
 

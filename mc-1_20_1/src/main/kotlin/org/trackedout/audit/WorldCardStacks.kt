@@ -23,7 +23,13 @@ class WorldCardStacks(private val world: ServerWorld) {
 
     fun scan(box: BoxBounds, allContainers: Boolean): List<ScannedStack> =
         worldBlocks.withForcedChunks(worldBlocks.chunksOf(box)) {
-            blockStacks(box, allContainers) + hopperMinecartStacks(box)
+            foundContainers(box, allContainers).flatMap { it.stacks }
+        }
+
+    /** Runs [action] on every container and hopper minecart of the box while the chunks of the box stay loaded. */
+    fun <T> withAllContainers(box: BoxBounds, action: (List<FoundContainer>) -> T): T =
+        worldBlocks.withForcedChunks(worldBlocks.chunksOf(box)) {
+            action(foundContainers(box, allContainers = true))
         }
 
     /**
@@ -36,8 +42,7 @@ class WorldCardStacks(private val world: ServerWorld) {
     private fun containerAt(pos: BlockPos): FoundContainer? {
         val blockEntity = world.getBlockEntity(pos) ?: return null
         val inventory = blockEntity as? Inventory ?: return null
-        val id = containerId(blockEntity)
-        return FoundContainer(pos, id, inventory, stacksOf(inventory, id, pos.x, pos.y, pos.z))
+        return foundContainer(pos, containerId(blockEntity), inventory)
     }
 
     private fun otherHalfOfChest(pos: BlockPos): BlockPos? {
@@ -50,26 +55,30 @@ class WorldCardStacks(private val world: ServerWorld) {
 
     private fun containerId(blockEntity: BlockEntity) = Registries.BLOCK_ENTITY_TYPE.getId(blockEntity.type).toString()
 
-    private fun blockStacks(box: BoxBounds, allContainers: Boolean): List<ScannedStack> =
+    private fun foundContainers(box: BoxBounds, allContainers: Boolean): List<FoundContainer> =
+        blockContainers(box, allContainers) + hopperMinecartContainers(box)
+
+    private fun blockContainers(box: BoxBounds, allContainers: Boolean): List<FoundContainer> =
         worldBlocks.chunksOf(box).flatMap { chunkPos ->
             world.getChunk(chunkPos.x, chunkPos.z).blockEntities.values.toList()
                 .filter { box.contains(it.pos.x, it.pos.y, it.pos.z) }
                 .filter { if (allContainers) it is Inventory else it is HopperBlockEntity }
                 .sortedWith(compareBy({ it.pos.x }, { it.pos.y }, { it.pos.z }))
-                .flatMap { blockEntity ->
-                    stacksOf(blockEntity as Inventory, containerId(blockEntity), blockEntity.pos.x, blockEntity.pos.y, blockEntity.pos.z)
-                }
+                .map { blockEntity -> foundContainer(blockEntity.pos, containerId(blockEntity), blockEntity as Inventory) }
         }
 
-    private fun hopperMinecartStacks(box: BoxBounds): List<ScannedStack> {
+    private fun hopperMinecartContainers(box: BoxBounds): List<FoundContainer> {
         val area = Box(
             box.minX.toDouble(), box.minY.toDouble(), box.minZ.toDouble(),
             box.maxX + 1.0, box.maxY + 1.0, box.maxZ + 1.0,
         )
-        return world.getEntitiesByType(EntityType.HOPPER_MINECART, area) { true }.flatMap { minecart ->
-            stacksOf(minecart, "minecraft:hopper_minecart", minecart.blockX, minecart.blockY, minecart.blockZ)
+        return world.getEntitiesByType(EntityType.HOPPER_MINECART, area) { true }.map { minecart ->
+            foundContainer(minecart.blockPos, "minecraft:hopper_minecart", minecart)
         }
     }
+
+    private fun foundContainer(pos: BlockPos, id: String, inventory: Inventory) =
+        FoundContainer(pos, id, inventory, stacksOf(inventory, id, pos.x, pos.y, pos.z))
 
     private fun stacksOf(inventory: Inventory, container: String, x: Int, y: Int, z: Int): List<ScannedStack> =
         (0 until inventory.size())

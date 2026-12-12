@@ -16,6 +16,7 @@ import net.minecraft.util.hit.HitResult
 import org.slf4j.LoggerFactory
 import org.trackedout.RunContext
 import org.trackedout.audit.CardAuditChat
+import org.trackedout.audit.CardFixAllChat
 import org.trackedout.audit.CardFixChat
 import org.trackedout.audit.CardFixReport
 import org.trackedout.audit.CardStackFixer
@@ -39,7 +40,8 @@ import java.time.Instant
  *  - `card-audit hoppers [options]` checks the hoppers and hopper minecarts
  *  - `card-audit all [options]` checks every container
  *  - `card-audit fix` gives the cards in the container the player looks at the catalog's tag. It only runs where [fixAllowed]:
- *    builders, sandboxes and the dev cluster, whose dungeons reload their world on every start
+ *    builders, sandboxes, dungeons and the dev cluster, whose dungeons reload their world on every start
+ *  - `card-audit fix all [options]` does that for every container and hopper minecart of the box, except the cubbies
  *
  * Options are space separated: `box=x1,y1,z1,x2,y2,z2 league=<slug>`.
  */
@@ -53,15 +55,22 @@ class CardAuditCommand(private val serverName: String, private val fixAllowed: B
             .executes { context -> help(context.source) }
             .then(auditNode(CardAuditHelp.HOPPERS, allContainers = false))
             .then(auditNode(CardAuditHelp.ALL, allContainers = true))
-            .then(literal(CardAuditHelp.FIX).executes { context -> guardedFix(context.source) })
+            .then(
+                literal(CardAuditHelp.FIX)
+                    .executes { context -> guardedFix(context.source) }
+                    .then(optionsNode(CardAuditHelp.ALL) { context, options -> guardedFixAll(context.source, options) })
+            )
 
     private fun auditNode(name: String, allContainers: Boolean) =
+        optionsNode(name) { context, options -> guarded(context, options, allContainers) }
+
+    private fun optionsNode(name: String, run: (CommandContext<ServerCommandSource>, String?) -> Int) =
         literal(name)
-            .executes { context -> guarded(context, null, allContainers) }
+            .executes { context -> run(context, null) }
             .then(
                 argument("options", StringArgumentType.greedyString())
                     .suggests { _, builder -> CardAuditHelp.suggestOptions(builder, worldLeagues()) }
-                    .executes { context -> guarded(context, StringArgumentType.getString(context, "options"), allContainers) }
+                    .executes { context -> run(context, StringArgumentType.getString(context, "options")) }
             )
 
     private fun help(source: ServerCommandSource): Int {
@@ -89,9 +98,44 @@ class CardAuditCommand(private val serverName: String, private val fixAllowed: B
             fail(source, "card-audit fix failed: ${e.message}")
         }
 
+    private fun guardedFixAll(source: ServerCommandSource, optionsText: String?): Int =
+        try {
+            fixAll(source, CardAuditOptions.parse(optionsText))
+        } catch (e: IllegalArgumentException) {
+            fail(source, e.message ?: "Invalid arguments")
+        } catch (e: Exception) {
+            logger.error("card-audit fix all failed: ${e.message}", e)
+            fail(source, "card-audit fix all failed: ${e.message}")
+        }
+
+    private fun fixAll(source: ServerCommandSource, options: CardAuditOptions): Int {
+        if (!fixAllowed) {
+            return fail(source, fixNotAllowedMessage("fix all"))
+        }
+        val catalog = catalogOf(options)
+        val fixer = CardStackFixer(catalog.cardCatalog, Cubbies.AREAS)
+        val containers = WorldCardStacks(source.world).withAllContainers(options.box) { found -> found.map(fixer::fix) }
+        val fixed = containers.filter { it.fixed.isNotEmpty() }
+        val reportPath = fixed.takeIf { it.isNotEmpty() }?.let { writeFixReport(source, catalog.slug, it) }
+
+        logFixes(fixed, source.player?.name?.string)
+        reply(source, CardFixAllChat(catalog.slug, containers.size, fixed, { catalog.cardCatalog.require(it).name }, reportPath).message())
+        return 1
+    }
+
+    private fun fixNotAllowedMessage(command: String) =
+        "card-audit $command only changes builders, sandboxes, dungeons and dev servers, this is $serverName"
+
+    private fun logFixes(containers: List<FixedContainer>, playerName: String?) {
+        containers.forEach { container ->
+            val where = container.container
+            container.fixed.forEach { logger.info("card-audit fix ${it.card} in slot ${it.slot} at ${where.x} ${where.y} ${where.z} by ${playerName ?: "the console"}") }
+        }
+    }
+
     private fun fix(source: ServerCommandSource): Int {
         if (!fixAllowed) {
-            return fail(source, "card-audit fix only changes builders, sandboxes and dev servers, this is $serverName")
+            return fail(source, fixNotAllowedMessage("fix"))
         }
         val player = source.player ?: return fail(source, "card-audit fix needs a player, it fixes the container they look at")
         val hit = player.raycast(REACH_BLOCKS, 1.0f, false) as? BlockHitResult
@@ -107,10 +151,7 @@ class CardAuditCommand(private val serverName: String, private val fixAllowed: B
         val fixed = containers.map(fixer::fix)
         val reportPath = fixed.takeIf { result -> result.any { it.fixed.isNotEmpty() } }?.let { writeFixReport(source, catalog.slug, it) }
 
-        fixed.forEach { container ->
-            val where = container.container
-            container.fixed.forEach { logger.info("card-audit fix ${it.card} in slot ${it.slot} at ${where.x} ${where.y} ${where.z} by ${player.name.string}") }
-        }
+        logFixes(fixed, player.name.string)
         reply(source, CardFixChat(catalog.slug, fixed, { catalog.cardCatalog.require(it).name }, reportPath).message())
         return 1
     }

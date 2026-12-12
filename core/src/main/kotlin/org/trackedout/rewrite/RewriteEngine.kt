@@ -90,6 +90,10 @@ object UndoPlanner {
 /** Rewrites are only allowed on the persistent builders and league sandbox servers. */
 object RewriteSafety {
     private val ALLOWED_SERVER = Regex("""^(builders\d*|s4\d\d)$""")
+    private val DUNGEON_SERVER = Regex("""^d\d{3}$""")
 
     fun isApplyAllowed(serverName: String) = ALLOWED_SERVER.matches(serverName)
+
+    /** Cards are also fixed on dungeons, which reload their world on every start, so a fix does not outlive the server. */
+    fun isCardFixAllowed(serverName: String) = isApplyAllowed(serverName) || DUNGEON_SERVER.matches(serverName)
 }
