@@ -134,11 +134,12 @@ object RequestScoreBlockList : CustomPayload {
 }
 
 /**
- * One score block of the list. [objectives] and [operations] (the JSON names) are those of its effects, [description]
- * says what it does.
+ * One score block of the list. [name] is what the block is called, [objectives] and [operations] (the JSON names) are
+ * those of its effects, [description] says what it does.
  */
 data class ListedScoreBlock(
     val pos: BlockPos,
+    val name: String,
     val powered: Boolean,
     val status: OverviewStatus,
     val objectives: List<String>,
@@ -146,14 +147,31 @@ data class ListedScoreBlock(
     val description: String,
 ) {
     companion object {
-        val CODEC: PacketCodec<RegistryByteBuf, ListedScoreBlock> = PacketCodec.tuple(
-            BlockPos.PACKET_CODEC, ListedScoreBlock::pos,
-            PacketCodecs.BOOLEAN, ListedScoreBlock::powered,
-            PacketCodecs.STRING.xmap({ OverviewStatus.valueOf(it) }, { it.name }), ListedScoreBlock::status,
-            PacketCodecs.STRING.collect(PacketCodecs.toList()), ListedScoreBlock::objectives,
-            PacketCodecs.STRING.collect(PacketCodecs.toList()), ListedScoreBlock::operations,
-            PacketCodecs.STRING, ListedScoreBlock::description,
-            ::ListedScoreBlock,
+        // Written by hand because a codec tuple holds at most six fields
+        private val STATUS = PacketCodecs.STRING.xmap({ OverviewStatus.valueOf(it) }, { it.name })
+        private val STRINGS = PacketCodecs.STRING.collect(PacketCodecs.toList())
+
+        val CODEC: PacketCodec<RegistryByteBuf, ListedScoreBlock> = PacketCodec.of(
+            { block, buf ->
+                BlockPos.PACKET_CODEC.encode(buf, block.pos)
+                PacketCodecs.STRING.encode(buf, block.name)
+                PacketCodecs.BOOLEAN.encode(buf, block.powered)
+                STATUS.encode(buf, block.status)
+                STRINGS.encode(buf, block.objectives)
+                STRINGS.encode(buf, block.operations)
+                PacketCodecs.STRING.encode(buf, block.description)
+            },
+            { buf ->
+                ListedScoreBlock(
+                    BlockPos.PACKET_CODEC.decode(buf),
+                    PacketCodecs.STRING.decode(buf),
+                    PacketCodecs.BOOLEAN.decode(buf),
+                    STATUS.decode(buf),
+                    STRINGS.decode(buf),
+                    STRINGS.decode(buf),
+                    PacketCodecs.STRING.decode(buf),
+                )
+            },
         )
     }
 }

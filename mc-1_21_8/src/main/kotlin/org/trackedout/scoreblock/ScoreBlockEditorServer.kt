@@ -132,6 +132,7 @@ object ScoreBlockEditorServer {
         val effects = entity.rule?.resolvedEffects().orEmpty()
         return ListedScoreBlock(
             entity.pos.toImmutable(),
+            entity.rule?.displayName().orEmpty(),
             entity.isPowered(),
             entity.status(),
             effects.map { it.objective }.distinct(),

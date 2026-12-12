@@ -35,7 +35,7 @@ private const val ANY_TYPE = "any"
  * may have changed a block.
  */
 class ScoreBlockListScreen(private var blocks: ScoreBlockList) : BaseOwoScreen<FlowLayout>() {
-    private var objectiveFilter = ""
+    private var textFilter = ""
     private var typeFilter: String = ANY_TYPE
 
     private val rows: FlowLayout = Containers.verticalFlow(Sizing.fill(), Sizing.content()).gap(GAP)
@@ -75,24 +75,25 @@ class ScoreBlockListScreen(private var blocks: ScoreBlockList) : BaseOwoScreen<F
     }
 
     private fun filterRow(): FlowLayout {
-        val objective = Components.textBox(Sizing.fixed(FIELD_WIDTH), objectiveFilter)
-        objective.setPlaceholder(Text.literal("Objective contains..."))
-        objective.onChanged().subscribe { text -> objectiveFilter = text; showRows() }
+        val textBox = Components.textBox(Sizing.fixed(FIELD_WIDTH), textFilter)
+        textBox.setPlaceholder(Text.literal("Name or objective contains..."))
+        textBox.onChanged().subscribe { text -> textFilter = text; showRows() }
 
         val types = listOf(ANY_TYPE) + ScoreOperation.entries.map { it.jsonName }
         val type = optionDropdown(types, typeFilter, { if (it == ANY_TYPE) "Any type" else it }) { typeFilter = it; showRows() }
         type.horizontalSizing(Sizing.fixed(FIELD_WIDTH))
 
         return Containers.horizontalFlow(Sizing.fill(), Sizing.content()).gap(GAP).apply {
-            child(objective)
+            child(textBox)
             child(type)
         }
     }
 
     private fun matches(block: ListedScoreBlock): Boolean {
-        val objectiveMatches = block.objectives.any { it.contains(objectiveFilter.trim(), ignoreCase = true) } || objectiveFilter.isBlank()
+        val wanted = textFilter.trim()
+        val textMatches = wanted.isEmpty() || (block.objectives + block.name).any { it.contains(wanted, ignoreCase = true) }
         val typeMatches = typeFilter == ANY_TYPE || typeFilter in block.operations
-        return objectiveMatches && typeMatches
+        return textMatches && typeMatches
     }
 
     private fun showRows() {
@@ -107,7 +108,8 @@ class ScoreBlockListScreen(private var blocks: ScoreBlockList) : BaseOwoScreen<F
     private fun row(block: ListedScoreBlock): FlowLayout {
         val pos = block.pos
         val power = if (block.powered) " (powered)" else ""
-        val title = Components.label(Text.literal("${pos.x} ${pos.y} ${pos.z}  ${distanceTo(block)}$power").formatted(statusColor(block.status)))
+        val name = block.name.ifBlank { "Unnamed" }
+        val title = Components.label(Text.literal("$name  ${pos.x} ${pos.y} ${pos.z}  ${distanceTo(block)}$power").formatted(statusColor(block.status)))
         val description = Components.label(Text.literal(block.description).formatted(Formatting.GRAY))
 
         val text = Containers.verticalFlow(Sizing.expand(), Sizing.content()).apply {

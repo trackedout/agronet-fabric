@@ -19,8 +19,6 @@ import net.minecraft.text.Text
 import net.minecraft.util.Formatting
 import net.minecraft.util.math.BlockPos
 import org.trackedout.scoreblock.net.RequestKnownObjectives
-import org.trackedout.scoreblock.rule.BraceExpansion
-import org.trackedout.scoreblock.rule.RuleNames
 import org.trackedout.scoreblock.rule.ScoreOperation
 import org.trackedout.scoreblock.rule.ScoreRule
 import org.trackedout.scoreblock.rule.ScoreTarget
@@ -33,7 +31,6 @@ private const val ROW_GAP = 4
 private const val REMOVE_BUTTON_SIZE = 14
 private const val OBJECTIVE_ROW_HEIGHT = REMOVE_BUTTON_SIZE + ROW_GAP
 private const val MAX_VISIBLE_OBJECTIVES = 6
-private const val INPUT_WIDTH = 230
 private const val ADVANCED_NOTICE =
     "This rule has effects, conditions or limits that this screen does not edit. They are kept when you save. " +
         "Change them with the JSON button."
@@ -42,9 +39,9 @@ private const val ADVANCED_NOTICE =
  * Edits the [ScoreRule] of the score block at [pos]. The screen only builds a rule, the server checks it again before
  * it stores it. Closing it, by saving, cancelling or Escape, goes back to [returnTo] when the list opened the editor.
  *
- * A block can change several objectives alike. They are added by name or by pattern (`hh.{total,run}.points`) or
- * picked from the objectives that the server knows. A rule whose effects differ in more than the objective is left to
- * the JSON editor.
+ * A block has a name, which the list shows, and can change several objectives alike. Add opens the picker, where
+ * objectives are chosen from the ones the server knows or typed as a name or a pattern (`hh.{total,run}.points`). A
+ * rule whose effects differ in more than the objective is left to the JSON editor.
  *
  * Undo (or Ctrl+Z) steps back through the changes made since the editor opened, a change at a time.
  */
@@ -57,16 +54,13 @@ class ScoreBlockEditorScreen(
     private val shared = initial.sharedObjectives()
     private var rule = shared?.rule ?: initial
     private val objectives = shared?.objectives.orEmpty().toMutableList()
-    private var pendingObjectives = ""
     private val unreadableFields = mutableSetOf<String>()
 
     private val problemLabel: LabelComponent = Components.label(Text.empty()).apply { horizontalSizing(Sizing.fill()) }
     private val targetDetails: FlowLayout = Containers.verticalFlow(Sizing.content(), Sizing.content()).gap(ROW_GAP)
     private val objectiveRows: FlowLayout = Containers.verticalFlow(Sizing.fill(), Sizing.content()).gap(ROW_GAP)
     private val objectiveScroll = Containers.verticalScroll(Sizing.fill(), Sizing.fixed(OBJECTIVE_ROW_HEIGHT), objectiveRows)
-    private val pendingPreview: LabelComponent = Components.label(Text.empty()).apply { horizontalSizing(Sizing.fill()) }
-    private lateinit var objectiveInput: TextBoxComponent
-    private lateinit var addButton: ButtonComponent
+    private lateinit var nameBox: TextBoxComponent
     private lateinit var saveButton: ButtonComponent
     private lateinit var undoButton: ButtonComponent
 
@@ -95,6 +89,7 @@ class ScoreBlockEditorScreen(
         panel.surface(Surface.DARK_PANEL)
 
         panel.child(Components.label(Text.literal("Score block").formatted(Formatting.BOLD)))
+        panel.child(nameRow())
         if (shared != null) {
             addEffectRows(panel)
         }
@@ -119,29 +114,36 @@ class ScoreBlockEditorScreen(
         panel.child(targetDetails)
     }
 
+    private fun nameRow(): FlowLayout {
+        val row = textRow("Name", rule.name) { rule = rule.copy(name = it) }
+        nameBox = row.children().filterIsInstance<TextBoxComponent>().first()
+        showDefaultName()
+        return row
+    }
+
+    /** A block without a name is listed by its first objective, which the empty box says */
+    private fun showDefaultName() {
+        nameBox.setPlaceholder(Text.literal(currentRule().defaultName().ifEmpty { "Unnamed" }))
+    }
+
     private fun objectiveSection(): FlowLayout {
-        objectiveInput = Components.textBox(Sizing.fixed(INPUT_WIDTH), "")
-        objectiveInput.setPlaceholder(Text.literal("Name or pattern, like hh.{total,run}.points"))
-        objectiveInput.onChanged().subscribe { text -> pendingObjectives = text; showProblem() }
-        addButton = Components.button(Text.literal("Add")) { addPendingObjectives() }
-        val pick = Components.button(Text.literal("Pick...")) { openPicker() }
-        val input = Containers.horizontalFlow(Sizing.fill(), Sizing.content()).gap(ROW_GAP).apply {
-            child(objectiveInput)
-            child(addButton)
-            child(pick)
+        val add = Components.button(Text.literal("Add")) { openPicker() }
+        val header = Containers.horizontalFlow(Sizing.fill(), Sizing.content()).gap(ROW_GAP).apply {
+            verticalAlignment(VerticalAlignment.CENTER)
+            child(Components.label(Text.literal("Objectives")))
+            child(add)
         }
 
         return Containers.verticalFlow(Sizing.fill(), Sizing.content()).gap(ROW_GAP).apply {
-            child(Components.label(Text.literal("Objectives")))
+            child(header)
             child(objectiveScroll)
-            child(input)
-            child(pendingPreview)
             fillObjectiveRows()
         }
     }
 
     private fun showObjectives() {
         fillObjectiveRows()
+        showDefaultName()
         showProblem()
     }
 
@@ -165,14 +167,6 @@ class ScoreBlockEditorScreen(
         }
     }
 
-    private fun addPendingObjectives() {
-        history.record(currentRule())
-        pendingNames().filter { it !in objectives }.forEach { objectives.add(it) }
-        objectiveInput.setText("")
-        pendingObjectives = ""
-        showObjectives()
-    }
-
     private fun openPicker() {
         val picker = ObjectivePickerScreen(this, objectives.toList()) { chosen ->
             history.record(currentRule())
@@ -182,19 +176,6 @@ class ScoreBlockEditorScreen(
         }
         client?.setScreen(picker)
         ClientPlayNetworking.send(RequestKnownObjectives)
-    }
-
-    private fun pendingNames(): List<String> = BraceExpansion.expand(pendingObjectives.trim()).names
-
-    /** Why what was typed cannot be added, or null when it can or nothing was typed */
-    private fun pendingProblem(): String? {
-        if (pendingObjectives.isBlank()) {
-            return null
-        }
-        val expansion = BraceExpansion.expand(pendingObjectives.trim())
-        return expansion.problem ?: expansion.names.firstNotNullOfOrNull { name ->
-            RuleNames.objectiveProblem(name)?.let { "\"$name\": $it" }
-        }
     }
 
     /** The rule with the objectives of the list, which is what is saved */
@@ -239,27 +220,13 @@ class ScoreBlockEditorScreen(
 
     private fun currentProblem(): String? =
         unreadableFields.firstOrNull()?.let { "$it must be a whole number" }
-            ?: pendingProblem()
-            ?: unaddedTextProblem()
             ?: currentRule().problem()
-
-    private fun unaddedTextProblem(): String? =
-        if (pendingObjectives.isBlank()) null else "Press Add to use what you typed, or clear it"
 
     private fun showProblem() {
         val problem = currentProblem()
         problemLabel.text(Text.literal(problem.orEmpty()).formatted(Formatting.RED))
         saveButton.active(problem == null)
         undoButton.active(history.canUndo())
-        if (shared != null) {
-            showPendingPreview()
-        }
-    }
-
-    private fun showPendingPreview() {
-        val addable = pendingObjectives.isNotBlank() && pendingProblem() == null
-        addButton.active(addable)
-        pendingPreview.text(Text.literal(if (addable) "Adds: ${pendingNames().joinToString()}" else "").formatted(Formatting.GRAY))
     }
 
     private fun textRow(name: String, value: String, onChange: (String) -> Unit): FlowLayout {

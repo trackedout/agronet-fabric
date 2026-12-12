@@ -1,8 +1,10 @@
 package org.trackedout.client
 
 import io.wispforest.owo.ui.base.BaseOwoScreen
+import io.wispforest.owo.ui.component.ButtonComponent
 import io.wispforest.owo.ui.component.Components
 import io.wispforest.owo.ui.component.LabelComponent
+import io.wispforest.owo.ui.component.TextBoxComponent
 import io.wispforest.owo.ui.container.Containers
 import io.wispforest.owo.ui.container.FlowLayout
 import io.wispforest.owo.ui.core.HorizontalAlignment
@@ -15,16 +17,21 @@ import net.minecraft.client.gui.screen.Screen
 import net.minecraft.text.Text
 import net.minecraft.util.Formatting
 import org.trackedout.scoreblock.net.KnownObjectives
+import org.trackedout.scoreblock.rule.BraceExpansion
+import org.trackedout.scoreblock.rule.RuleNames
 
 private const val PANEL_WIDTH = 400
 private const val PANEL_HEIGHT_PERCENT = 85
+private const val FILTER_WIDTH = 296
 private const val GAP = 4
 private const val MAX_SHOWN = 300
 
 /**
  * Picks the objectives of a score block from the ones the server knows. Three sources can be switched on and off, only
- * the objectives of other score blocks are on at first, and a filter narrows what is shown. [onDone] gets the chosen
- * objectives, the ones that were already chosen first. The editor that opened this screen is shown again afterwards.
+ * the objectives of other score blocks are on at first, and the box narrows what is shown. What is typed in the box
+ * can also be added as a new objective, as a name or as a pattern like `hh.{total,run}.points`. [onDone] gets the
+ * chosen objectives, the ones that were already chosen first. The editor that opened this screen is shown again
+ * afterwards.
  */
 class ObjectivePickerScreen(
     private val parent: Screen,
@@ -32,6 +39,9 @@ class ObjectivePickerScreen(
     private val onDone: (List<String>) -> Unit,
 ) : BaseOwoScreen<FlowLayout>() {
     private val chosen = LinkedHashSet(initial)
+
+    // The objectives that were already chosen and the ones added here, which no source offers
+    private val added = LinkedHashSet(initial)
     private var known: KnownObjectives? = null
     private var showScoreBlocks = true
     private var showScoreboard = false
@@ -40,6 +50,8 @@ class ObjectivePickerScreen(
 
     private val rows: FlowLayout = Containers.verticalFlow(Sizing.fill(), Sizing.content()).gap(GAP)
     private val summary: LabelComponent = Components.label(Text.empty()).apply { horizontalSizing(Sizing.fill()) }
+    private lateinit var filterBox: TextBoxComponent
+    private lateinit var addAsNewButton: ButtonComponent
 
     override fun createAdapter(): OwoUIAdapter<FlowLayout> = OwoUIAdapter.create(this, Containers::verticalFlow)
 
@@ -59,7 +71,7 @@ class ObjectivePickerScreen(
 
         panel.child(Components.label(Text.literal("Pick objectives").formatted(Formatting.BOLD)))
         panel.child(sourceRow())
-        panel.child(filterBox())
+        panel.child(filterRow())
         panel.child(summary)
         panel.child(Containers.verticalScroll(Sizing.fill(), Sizing.expand(), rows))
         panel.child(bulkButtons())
@@ -86,11 +98,17 @@ class ObjectivePickerScreen(
             onChanged { value -> set(value); showRows() }
         }
 
-    private fun filterBox() =
-        Components.textBox(Sizing.fill(), filter).apply {
-            setPlaceholder(Text.literal("Objective contains..."))
-            onChanged().subscribe { text -> filter = text; showRows() }
+    private fun filterRow(): FlowLayout {
+        filterBox = Components.textBox(Sizing.fixed(FILTER_WIDTH), filter)
+        filterBox.setPlaceholder(Text.literal("Filter, or type a new objective or pattern"))
+        filterBox.onChanged().subscribe { text -> filter = text; showRows() }
+        addAsNewButton = Components.button(Text.literal("Add as new")) { addTypedAsNew() }
+
+        return Containers.horizontalFlow(Sizing.fill(), Sizing.content()).gap(GAP).apply {
+            child(filterBox)
+            child(addAsNewButton)
         }
+    }
 
     private fun bulkButtons(): FlowLayout =
         Containers.horizontalFlow(Sizing.content(), Sizing.content()).gap(GAP).apply {
@@ -104,15 +122,40 @@ class ObjectivePickerScreen(
             child(Components.button(Text.literal("Cancel")) { close() })
         }
 
-    /** What the switched on sources offer that the filter lets through */
-    private fun matching(): List<String> {
-        val objectives = known ?: return emptyList()
-        val offered = buildSet {
-            if (showScoreBlocks) addAll(objectives.inScoreBlocks)
-            if (showScoreboard) addAll(objectives.inScoreboard)
-            if (showTracked) addAll(objectives.tracked)
+    private fun offered(): Set<String> {
+        val objectives = known
+        return buildSet {
+            addAll(added)
+            if (objectives != null && showScoreBlocks) addAll(objectives.inScoreBlocks)
+            if (objectives != null && showScoreboard) addAll(objectives.inScoreboard)
+            if (objectives != null && showTracked) addAll(objectives.tracked)
         }
-        return offered.filter { it.contains(filter.trim(), ignoreCase = true) }.sorted()
+    }
+
+    private fun everyKnownObjective(): Set<String> {
+        val objectives = known
+        return added + objectives?.inScoreBlocks.orEmpty() + objectives?.inScoreboard.orEmpty() + objectives?.tracked.orEmpty()
+    }
+
+    /** What the switched on sources offer that the filter lets through */
+    private fun matching(): List<String> = offered().filter { it.contains(filter.trim(), ignoreCase = true) }.sorted()
+
+    /** The names that the text in the box would add, none when it is empty or cannot be an objective */
+    private fun typedNames(): List<String> {
+        if (filter.isBlank()) {
+            return emptyList()
+        }
+        val expansion = BraceExpansion.expand(filter.trim())
+        val valid = expansion.problem == null && expansion.names.all { RuleNames.objectiveProblem(it) == null }
+        return if (valid) expansion.names.filter { it !in chosen } else emptyList()
+    }
+
+    private fun addTypedAsNew() {
+        val names = typedNames()
+        val unknown = everyKnownObjective()
+        names.filter { it !in unknown }.forEach { added.add(it) }
+        chosen.addAll(names)
+        filterBox.setText("")
     }
 
     private fun showRows() {
@@ -131,11 +174,14 @@ class ObjectivePickerScreen(
         }
 
     private fun showSummary(matchCount: Int) {
+        val typed = typedNames()
+        addAsNewButton.active(typed.isNotEmpty())
         val text = when {
             known == null -> "Loading objectives..."
             matchCount > MAX_SHOWN -> "$matchCount match, the first $MAX_SHOWN are shown. ${chosen.size} chosen."
             else -> "$matchCount match. ${chosen.size} chosen."
         }
-        summary.text(Text.literal(text).formatted(Formatting.GRAY))
+        val adds = if (typed.isEmpty()) "" else " Add as new: ${typed.joinToString()}"
+        summary.text(Text.literal(text + adds).formatted(Formatting.GRAY))
     }
 }

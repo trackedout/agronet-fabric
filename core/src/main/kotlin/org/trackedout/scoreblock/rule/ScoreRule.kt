@@ -135,9 +135,17 @@ data class ScoreRule(
     @EncodeDefault(EncodeDefault.Mode.NEVER) val messages: List<String> = emptyList(),
     /** Advancements granted to the players who are credited */
     @EncodeDefault(EncodeDefault.Mode.NEVER) val advancements: List<RuleAdvancement> = emptyList(),
+    /** What the block is called in the editor's list, see [displayName] */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val name: String = "",
     /** The version of the rule format, so that an older Agronet can tell it cannot read the rule */
     val version: Int = FORMAT_VERSION,
 ) {
+    /** The first objective the block changes, which names the block when it has no [name] */
+    fun defaultName(): String = resolvedEffects().firstOrNull()?.objective.orEmpty()
+
+    /** How the block is listed: its [name], or the first objective it changes */
+    fun displayName(): String = name.ifBlank { defaultName() }
+
     /** True when the block does something other than change scores, so that it needs no objective */
     fun hasOutputs(): Boolean = events.isNotEmpty() || messages.isNotEmpty() || advancements.isNotEmpty()
 
@@ -201,6 +209,7 @@ data class ScoreRule(
     private fun formatProblem(): String? = when {
         version > FORMAT_VERSION -> "The rule is from a newer Agronet (rule version $version, this one reads up to $FORMAT_VERSION)"
         radius !in 1..MAX_RADIUS -> "The radius must be between 1 and $MAX_RADIUS"
+        name.length > RuleNames.MAX_NAME_LENGTH -> "The name must have at most ${RuleNames.MAX_NAME_LENGTH} characters"
         cooldownTicks < 0 -> "The cooldown cannot be negative"
         playerCooldownTicks < 0 -> "The player cooldown cannot be negative"
         minPulseTicks < 0 -> "The minimum pulse cannot be negative"

@@ -55,6 +55,7 @@ class ScoreBlockCommand {
             .then(
                 literal("set")
                     .then(setting("objective", StringArgumentType.string()) { rule, context -> withObjectives(rule, StringArgumentType.getString(context, "value")) })
+                    .then(setting("name", StringArgumentType.string()) { rule, context -> rule.copy(name = StringArgumentType.getString(context, "value")) })
                     .then(setting("amount", IntegerArgumentType.integer()) { rule, context -> rule.copy(amount = IntegerArgumentType.getInteger(context, "value")) })
                     .then(setting("radius", IntegerArgumentType.integer(1, ScoreRule.MAX_RADIUS)) { rule, context -> rule.copy(radius = IntegerArgumentType.getInteger(context, "value")) })
                     .then(setting("cooldown", IntegerArgumentType.integer(0)) { rule, context -> rule.copy(cooldownTicks = IntegerArgumentType.getInteger(context, "value")) })
