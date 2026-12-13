@@ -27,6 +27,7 @@ private const val FIELD_WIDTH = 150
 private const val EDIT_BUTTON_WIDTH = 40
 private const val GAP = 4
 private const val ANY_TYPE = "any"
+private const val MAX_FILTER_LENGTH = 128
 
 /**
  * Every score block of the world as a list, to find one by its objective or by what kind of change it makes and to
@@ -75,7 +76,7 @@ class ScoreBlockListScreen(private var blocks: ScoreBlockList) : BaseOwoScreen<F
     }
 
     private fun filterRow(): FlowLayout {
-        val textBox = Components.textBox(Sizing.fixed(FIELD_WIDTH), textFilter)
+        val textBox = textBoxOfLength(Sizing.fixed(FIELD_WIDTH), textFilter, MAX_FILTER_LENGTH)
         textBox.setPlaceholder(Text.literal("Name or objective contains..."))
         textBox.onChanged().subscribe { text -> textFilter = text; showRows() }
 

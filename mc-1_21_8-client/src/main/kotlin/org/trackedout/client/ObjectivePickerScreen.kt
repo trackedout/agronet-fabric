@@ -25,6 +25,7 @@ private const val PANEL_HEIGHT_PERCENT = 85
 private const val FILTER_WIDTH = 296
 private const val GAP = 4
 private const val MAX_SHOWN = 300
+private const val MAX_FILTER_LENGTH = 256
 
 /**
  * Picks the objectives of a score block from the ones the server knows. Three sources can be switched on and off, only
@@ -99,7 +100,7 @@ class ObjectivePickerScreen(
         }
 
     private fun filterRow(): FlowLayout {
-        filterBox = Components.textBox(Sizing.fixed(FILTER_WIDTH), filter)
+        filterBox = textBoxOfLength(Sizing.fixed(FILTER_WIDTH), filter, MAX_FILTER_LENGTH)
         filterBox.setPlaceholder(Text.literal("Filter, or type a new objective or pattern"))
         filterBox.onChanged().subscribe { text -> filter = text; showRows() }
         addAsNewButton = Components.button(Text.literal("Add as new")) { addTypedAsNew() }

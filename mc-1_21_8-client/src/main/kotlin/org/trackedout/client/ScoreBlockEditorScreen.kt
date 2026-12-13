@@ -20,6 +20,7 @@ import net.minecraft.util.Formatting
 import net.minecraft.util.math.BlockPos
 import org.trackedout.scoreblock.net.RequestKnownObjectives
 import org.trackedout.scoreblock.rule.BraceExpansion
+import org.trackedout.scoreblock.rule.RuleNames
 import org.trackedout.scoreblock.rule.ScoreOperation
 import org.trackedout.scoreblock.rule.ScoreRule
 import org.trackedout.scoreblock.rule.ScoreTarget
@@ -33,6 +34,9 @@ private const val REMOVE_BUTTON_SIZE = 14
 private const val OBJECTIVE_ROW_HEIGHT = REMOVE_BUTTON_SIZE + ROW_GAP
 private const val MAX_VISIBLE_OBJECTIVES = 6
 private const val OBJECTIVE_FIELD = "objective"
+
+// A pattern can be much longer than the names it makes
+private const val MAX_OBJECTIVE_TEXT_LENGTH = 256
 private const val ADVANCED_NOTICE =
     "This rule has effects, conditions or limits that this screen does not edit. They are kept when you save. " +
         "Change them with the JSON button."
@@ -170,7 +174,7 @@ class ScoreBlockEditorScreen(
     }
 
     private fun singleObjectiveBox(): TextBoxComponent {
-        val box = Components.textBox(Sizing.fill(), objectives.firstOrNull().orEmpty())
+        val box = textBoxOfLength(Sizing.fill(), objectives.firstOrNull().orEmpty(), MAX_OBJECTIVE_TEXT_LENGTH)
         box.setPlaceholder(Text.literal("Name or pattern, like hh.{total,run}.points"))
         box.onChanged().subscribe { text ->
             history.record(currentRule(), OBJECTIVE_FIELD)
@@ -277,7 +281,7 @@ class ScoreBlockEditorScreen(
     }
 
     private fun textRow(name: String, value: String, onChange: (String) -> Unit): FlowLayout {
-        val box: TextBoxComponent = Components.textBox(Sizing.fixed(FIELD_WIDTH), value)
+        val box: TextBoxComponent = textBoxOfLength(Sizing.fixed(FIELD_WIDTH), value, RuleNames.MAX_NAME_LENGTH)
         box.onChanged().subscribe { text -> history.record(currentRule(), name); onChange(text); showProblem() }
         return row(name, box)
     }
