@@ -81,6 +81,10 @@ data class League (
     @Json(name = "joinPolicy")
     val joinPolicy: kotlin.String? = null,
 
+    /* The collection that lists more players an invite-only league admits, next to its members */
+    @Json(name = "membersFromCollection")
+    val membersFromCollection: kotlin.String? = null,
+
     /* The slug of the world the league plays */
     @Json(name = "world")
     val world: kotlin.String? = null,
