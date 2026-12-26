@@ -85,6 +85,10 @@ data class League (
     @Json(name = "membersFromCollection")
     val membersFromCollection: kotlin.String? = null,
 
+    /* The scores the dungeon sets when a run of the league starts: a named holder such as `$dungeon` to its objectives and their values */
+    @Json(name = "initRunWithScores")
+    val initRunWithScores: kotlin.collections.Map<kotlin.String, kotlin.collections.Map<kotlin.String, kotlin.Int>>? = null,
+
     /* The slug of the world the league plays */
     @Json(name = "world")
     val world: kotlin.String? = null,

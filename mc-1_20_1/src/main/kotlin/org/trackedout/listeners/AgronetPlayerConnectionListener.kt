@@ -20,6 +20,7 @@ import org.trackedout.actions.AddDeckToPlayerInventoryAction
 import org.trackedout.actions.ReturnDungeonItemsToDeckAction
 import org.trackedout.client.apis.ScoreApi
 import org.trackedout.run.AdvancementCriterion
+import org.trackedout.run.applyInitRunWithScores
 import org.trackedout.run.PlayerScores
 import org.trackedout.run.RunClaimLoader
 import org.trackedout.scoreboard.ScoreSyncer
@@ -74,6 +75,10 @@ class AgronetPlayerConnectionListener(
 
             if (RunContext.isRunPlayer(playerName)) {
                 setRunTypeScore(server, playerName)
+                applyInitRunWithScores(
+                    LeagueRegistry.getBySlug(RunContext.playerContext(playerName).runType())?.initRunWithScores,
+                    VanillaScoreboard(server.scoreboard),
+                )
                 givePlayerTheirShulker = RunContext.runHasCatalog() && RunContext.takeDeckHandout(playerName)
             } else if (!RunContext.initialized) {
                 handler.player.sendMessage("No matching claim found for your run, contact a moderator (unless you are spectating)", Formatting.RED)

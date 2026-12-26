@@ -8,6 +8,8 @@ import net.minecraft.util.Formatting
 import org.slf4j.LoggerFactory
 import org.trackedout.client.apis.ScoreApi
 import org.trackedout.data.CatalogUnavailableException
+import org.trackedout.data.LeagueRegistry
+import org.trackedout.run.applyInitRunWithScores
 import org.trackedout.run.PlayerScores
 import org.trackedout.run.RunClaimLoader
 import org.trackedout.scoreblock.ScoreBlockRuntime
@@ -37,6 +39,7 @@ class PlayerSessions(
             }
 
             if (RunContext.isRunPlayer(playerName)) {
+                applyInitRunWithScores(RunContext.runLeague?.let { LeagueRegistry.getBySlug(it) }?.initRunWithScores, VanillaScoreboard(server.scoreboard))
                 loadScores(server, playerName)
             } else if (!RunContext.initialized) {
                 player.sendMessage("No matching claim found for your run, contact a moderator (unless you are spectating)", Formatting.RED)
