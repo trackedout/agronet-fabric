@@ -23,12 +23,14 @@ import org.trackedout.run.AdvancementCriterion
 import org.trackedout.run.applyInitRunWithScores
 import org.trackedout.run.PlayerScores
 import org.trackedout.run.RunClaimLoader
+import org.trackedout.run.runInitRunWithCommands
 import org.trackedout.scoreboard.ScoreSyncer
 import org.trackedout.scoreboard.VanillaScoreboard
 import org.trackedout.sendMessage
 import org.trackedout.runType
 import org.trackedout.data.CatalogUnavailableException
 import org.trackedout.data.LeagueRegistry
+import org.trackedout.fs.executeConsoleCommand
 
 val json = Json { ignoreUnknownKeys = true }
 
@@ -67,18 +69,20 @@ class AgronetPlayerConnectionListener(
 
         var givePlayerTheirShulker = false
         try {
+            var startedRun = false
             if (!RunContext.initialized) {
-                claimLoader.load(playerName)
+                startedRun = claimLoader.load(playerName)
             } else {
                 logger.info("Run context is already initialized, skipping claim lookup for ${playerName}'s join event")
             }
 
             if (RunContext.isRunPlayer(playerName)) {
                 setRunTypeScore(server, playerName)
-                applyInitRunWithScores(
-                    LeagueRegistry.getBySlug(RunContext.playerContext(playerName).runType())?.initRunWithScores,
-                    VanillaScoreboard(server.scoreboard),
-                )
+                val league = LeagueRegistry.getBySlug(RunContext.playerContext(playerName).runType())
+                applyInitRunWithScores(league?.initRunWithScores, VanillaScoreboard(server.scoreboard))
+                if (startedRun) {
+                    runInitRunWithCommands(league?.initRunWithCommands, server::executeConsoleCommand)
+                }
                 givePlayerTheirShulker = RunContext.runHasCatalog() && RunContext.takeDeckHandout(playerName)
             } else if (!RunContext.initialized) {
                 handler.player.sendMessage("No matching claim found for your run, contact a moderator (unless you are spectating)", Formatting.RED)

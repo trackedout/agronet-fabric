@@ -89,6 +89,10 @@ data class League (
     @Json(name = "initRunWithScores")
     val initRunWithScores: kotlin.collections.Map<kotlin.String, kotlin.collections.Map<kotlin.String, kotlin.Int>>? = null,
 
+    /* The commands the dungeon server runs as the console when a run starts, after initRunWithScores, one per entry without the leading slash */
+    @Json(name = "initRunWithCommands")
+    val initRunWithCommands: kotlin.collections.List<kotlin.String>? = null,
+
     /* The slug of the world the league plays */
     @Json(name = "world")
     val world: kotlin.String? = null,

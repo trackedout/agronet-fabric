@@ -75,6 +75,7 @@ Player lifecycle on the dungeon:
 3. Dungeon loads datapack, sets up world → notifies API preparation is complete
 4. Player connects → `AgronetPlayerConnectionListener.onPlayReady` fetches claim, sets it to `in-use`, loads scoreboards/advancements, gives shulker
    - When a run player joins, both modules set the scores the run's league names in `initRunWithScores` (holder to objective to value, `applyInitRunWithScores` in `run/`), such as the `$dungeon` zone configs of the pro league. The dungeon is set up only after the player joins, so Brilliance reads them
+   - On the join that loads the claim, both modules then run the league's `initRunWithCommands` as the console, once per run (`runInitRunWithCommands` in `run/`), such as a Brilliance function or `time set`. A failing command is logged and the next one runs
 5. Player disconnects → `onPlayDisconnect` sends updated player count and syncs scoreboards
 6. The Velocity proxy (not agronet) sends `left-network` to the API, which invalidates the claim and clears queue state
 

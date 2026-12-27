@@ -12,6 +12,7 @@ import org.trackedout.data.LeagueRegistry
 import org.trackedout.run.applyInitRunWithScores
 import org.trackedout.run.PlayerScores
 import org.trackedout.run.RunClaimLoader
+import org.trackedout.run.runInitRunWithCommands
 import org.trackedout.scoreblock.ScoreBlockRuntime
 
 private const val MAX_SCORES = 10_000
@@ -34,12 +35,14 @@ class PlayerSessions(
         heartbeat.onPlayerJoined(server.playerManager.playerList.map { it.nameForScoreboard })
 
         try {
-            if (!RunContext.initialized) {
-                claimLoader.load(playerName)
-            }
+            val startedRun = !RunContext.initialized && claimLoader.load(playerName)
 
             if (RunContext.isRunPlayer(playerName)) {
-                applyInitRunWithScores(RunContext.runLeague?.let { LeagueRegistry.getBySlug(it) }?.initRunWithScores, VanillaScoreboard(server.scoreboard))
+                val league = RunContext.runLeague?.let { LeagueRegistry.getBySlug(it) }
+                applyInitRunWithScores(league?.initRunWithScores, VanillaScoreboard(server.scoreboard))
+                if (startedRun) {
+                    runInitRunWithCommands(league?.initRunWithCommands, server::executeConsoleCommand)
+                }
                 loadScores(server, playerName)
             } else if (!RunContext.initialized) {
                 player.sendMessage("No matching claim found for your run, contact a moderator (unless you are spectating)", Formatting.RED)
