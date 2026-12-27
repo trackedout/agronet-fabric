@@ -4,6 +4,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -11,6 +12,7 @@ import org.trackedout.RunContext
 import org.trackedout.client.infrastructure.ClientException
 import org.trackedout.client.models.Claim
 import org.trackedout.data.CatalogStore
+import org.trackedout.data.CatalogUnavailableException
 
 class RunClaimLoaderTest {
     private class FakeClaimStore(val claims: List<Claim>) : ClaimStore {
@@ -20,6 +22,9 @@ class RunClaimLoaderTest {
             markedInUse = Triple(claim, server, metadata)
         }
     }
+
+    private var leagueRefreshes = 0
+    private val refreshLeagues = { leagueRefreshes++; Unit }
 
     private val fetchedCatalogs = mutableListOf<String>()
 
@@ -54,7 +59,7 @@ class RunClaimLoaderTest {
     fun `the claim of the owner starts the run`() {
         val store = FakeClaimStore(listOf(claim("Ann", "slug" to "hungry-hermits", "run-id" to "run-7")))
 
-        val loaded = RunClaimLoader(store, catalogs).load("Ann")
+        val loaded = RunClaimLoader(store, catalogs, refreshLeagues).load("Ann")
 
         assertTrue(loaded)
         assertTrue(RunContext.initialized)
@@ -68,7 +73,7 @@ class RunClaimLoaderTest {
     fun `a party member loads the claim of the owner for everyone`() {
         val store = FakeClaimStore(listOf(claim("Ann", "slug" to "hungry-hermits", "party-players" to "Bob,Cy")))
 
-        RunClaimLoader(store, catalogs).load("Cy")
+        RunClaimLoader(store, catalogs, refreshLeagues).load("Cy")
 
         assertEquals(setOf("Ann", "Bob", "Cy"), RunContext.runPlayers)
         assertEquals("Ann", RunContext.claimOwner)
@@ -79,7 +84,7 @@ class RunClaimLoaderTest {
     fun `the claim is marked in use with the world metadata`() {
         val store = FakeClaimStore(listOf(claim("Ann", "slug" to "hungry-hermits")))
 
-        RunClaimLoader(store, catalogs).load("Ann")
+        RunClaimLoader(store, catalogs, refreshLeagues).load("Ann")
 
         val (marked, server, metadata) = store.markedInUse!!
         assertEquals("claim-1", marked.id)
@@ -91,17 +96,36 @@ class RunClaimLoaderTest {
     fun `a league without a catalog still starts the run`() {
         val store = FakeClaimStore(listOf(claim("Ann", "slug" to "hungry-hermits")))
 
-        RunClaimLoader(store, catalogs).load("Ann")
+        RunClaimLoader(store, catalogs, refreshLeagues).load("Ann")
 
         assertEquals(listOf("hungry-hermits"), fetchedCatalogs)
         assertFalse(RunContext.runHasCatalog())
     }
 
     @Test
+    fun `the leagues are refreshed when the claim loads`() {
+        val store = FakeClaimStore(listOf(claim("Ann", "slug" to "hungry-hermits")))
+
+        RunClaimLoader(store, catalogs, refreshLeagues).load("Ann")
+
+        assertEquals(1, leagueRefreshes)
+    }
+
+    @Test
+    fun `a league refresh failure refuses the run`() {
+        val store = FakeClaimStore(listOf(claim("Ann", "slug" to "hungry-hermits")))
+        val loader = RunClaimLoader(store, catalogs) { throw ClientException("Down", 503) }
+
+        assertThrows(CatalogUnavailableException::class.java) { loader.load("Ann") }
+
+        assertNull(store.markedInUse)
+    }
+
+    @Test
     fun `a player without a claim does not start the run`() {
         val store = FakeClaimStore(listOf(claim("Ann", "slug" to "hungry-hermits")))
 
-        val loaded = RunClaimLoader(store, catalogs).load("Zed")
+        val loaded = RunClaimLoader(store, catalogs, refreshLeagues).load("Zed")
 
         assertFalse(loaded)
         assertFalse(RunContext.initialized)

@@ -5,6 +5,7 @@ import org.trackedout.RunContext
 import org.trackedout.client.apis.ClaimApi
 import org.trackedout.client.models.Claim
 import org.trackedout.data.CatalogStore
+import org.trackedout.data.CatalogUnavailableException
 import org.trackedout.runType
 
 private const val PARTY_PLAYERS_KEY = "party-players"
@@ -36,6 +37,7 @@ class ApiClaimStore(private val claimApi: ClaimApi) : ClaimStore {
 class RunClaimLoader(
     private val claims: ClaimStore,
     private val catalogs: CatalogStore,
+    private val refreshLeagues: () -> Unit,
 ) {
     private val logger = LoggerFactory.getLogger("Agronet")
 
@@ -51,6 +53,7 @@ class RunClaimLoader(
         claim.metadata?.let { metadata -> runPlayers.forEach { RunContext.addPlayerContext(it, metadata) } }
         claim.metadata?.get(RUN_ID_KEY)?.let { RunContext.runId = it }
         val league = claim.metadata.orEmpty().runType()
+        refreshLeaguesForRun()
         catalogs.refreshIfPresent(league)
         RunContext.runLeague = league
         RunContext.claimOwner = claim.player
@@ -60,6 +63,15 @@ class RunClaimLoader(
         claims.markInUse(claim, RunContext.serverName, claim.metadata.orEmpty() + RunContext.worldMetadata())
         RunContext.initialized = true
         return true
+    }
+
+    // A league changed since this server started (its initRunWithScores, for one) must apply to the run, so a failure refuses the run
+    private fun refreshLeaguesForRun() {
+        try {
+            refreshLeagues()
+        } catch (e: Exception) {
+            throw CatalogUnavailableException("Leagues could not be loaded: ${e.message}", e)
+        }
     }
 
     private fun runPlayersOf(claim: Claim): Set<String> {

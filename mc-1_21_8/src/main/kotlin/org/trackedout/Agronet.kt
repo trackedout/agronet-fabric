@@ -14,6 +14,7 @@ import org.slf4j.LoggerFactory
 import org.trackedout.commands.LogEventCommand
 import org.trackedout.commands.ScoreBlockCommand
 import org.trackedout.commands.SnapshotCommand
+import org.trackedout.data.LeagueRegistry
 import org.trackedout.run.ApiClaimStore
 import org.trackedout.run.RunClaimLoader
 import org.trackedout.run.ScorePublisher
@@ -90,7 +91,7 @@ object Agronet : ModInitializer {
     }
 
     private fun registerPlayerEvents(apis: ApiClients, heartbeat: ServerHeartbeat) {
-        val sessions = PlayerSessions(RunClaimLoader(ApiClaimStore(apis.claims), RunContext.catalogStore), apis.scores, heartbeat)
+        val sessions = PlayerSessions(RunClaimLoader(ApiClaimStore(apis.claims), RunContext.catalogStore, LeagueRegistry::refresh), apis.scores, heartbeat)
         ServerPlayConnectionEvents.JOIN.register(sessions)
         ServerPlayConnectionEvents.DISCONNECT.register(sessions)
     }

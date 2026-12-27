@@ -42,6 +42,7 @@ import org.trackedout.commands.DoCardCommand
 import org.trackedout.commands.LogEventCommand
 import org.trackedout.commands.RewriteBlocksCommand
 import org.trackedout.commands.SnapshotCommand
+import org.trackedout.data.LeagueRegistry
 import org.trackedout.rewrite.RewriteSafety
 import org.trackedout.fs.enforceEditGamerules
 import org.trackedout.listeners.AgronetPlayerConnectionListener
@@ -284,7 +285,7 @@ object Agronet : ModInitializer {
         }
 
         if (!serverName.startsWith("builders", ignoreCase = true)) {
-            val scoreListener = AgronetPlayerConnectionListener(scoreApi, RunClaimLoader(ApiClaimStore(claimApi), RunContext.catalogStore), eventsApi, heartbeat, addDeckToPlayerInventoryAction, returnDungeonItemsToDeckAction, scoreSyncer)
+            val scoreListener = AgronetPlayerConnectionListener(scoreApi, RunClaimLoader(ApiClaimStore(claimApi), RunContext.catalogStore, LeagueRegistry::refresh), eventsApi, heartbeat, addDeckToPlayerInventoryAction, returnDungeonItemsToDeckAction, scoreSyncer)
             ServerPlayConnectionEvents.JOIN.register(scoreListener)
             ServerPlayConnectionEvents.DISCONNECT.register(scoreListener)
             ResourceManagerHelper.get(ResourceType.SERVER_DATA).registerReloadListener(scoreListener)
